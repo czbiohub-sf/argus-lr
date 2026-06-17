@@ -410,13 +410,13 @@ if [[ "$RUN_WORKFLOW" == "true" ]]; then
             echo "Report generation skipped."
         else
             echo "Generating HTML QC report..."
-            if apptainer exec --bind "$WORK_DIR" "$REPORT_SIF" \
+            if apptainer exec --pwd /app --bind "$WORK_DIR" "$REPORT_SIF" \
                 python /app/generate_reports.py "$WORK_DIR/outputs/_LAST" \
                 -o "$WORK_DIR/reports" --verbose; then
                 echo "Report generated: $WORK_DIR/reports"
             else
                 echo "WARNING: report generation failed; workflow outputs are still valid." >&2
-                echo "  Re-run manually: apptainer exec --bind $WORK_DIR $REPORT_SIF python /app/generate_reports.py $WORK_DIR/outputs/_LAST -o $WORK_DIR/reports" >&2
+                echo "  Re-run manually: apptainer exec --pwd /app --bind $WORK_DIR $REPORT_SIF python /app/generate_reports.py $WORK_DIR/outputs/_LAST -o $WORK_DIR/reports" >&2
             fi
         fi
     else
