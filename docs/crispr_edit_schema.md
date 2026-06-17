@@ -57,7 +57,7 @@ Expected edit files describe anticipated genomic changes from CRISPR experiments
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
-| `type` | String | Yes | Edit type: `"INS"`, `"DEL"`, or `"SNV"`. |
+| `type` | String | Yes | Edit type: `"INS"`, `"DEL"`, or `"SNV"`. **Only `INS` is supported** (see note under [Edit Types](#edit-types)). |
 | `strand` | String | Yes | Strand orientation: `"+"` or `"-"`. |
 | `guide` | String | Yes | Guide RNA sequence (20bp). |
 | `left_ha` | String | Yes | Left homology arm sequence. |
@@ -68,6 +68,9 @@ Expected edit files describe anticipated genomic changes from CRISPR experiments
 **Note**: The `left_ha + payload + right_ha` represents the HDR template sequence.
 
 ## Edit Types
+
+> **⚠️ Support status:** Only **large `INS` knock-ins are supported** by the current
+> edit-QC analysis. `DEL` and `SNV` are permitted by the schema but are **NOT SUPPORTED**.
 
 ### INS (Insertion)
 
@@ -86,7 +89,7 @@ Large insertions, typically knock-ins of tags or functional domains.
 
 ### DEL (Deletion)
 
-Large deletions, typically exon knockouts.
+Large deletions, typically exon knockouts. **(NOT SUPPORTED.)**
 
 ```json
 {
@@ -101,7 +104,7 @@ Large deletions, typically exon knockouts.
 
 ### SNV (Single Nucleotide Variant)
 
-Point mutations or small indels.
+Point mutations or small indels. **(NOT SUPPORTED.)**
 
 ```json
 {
