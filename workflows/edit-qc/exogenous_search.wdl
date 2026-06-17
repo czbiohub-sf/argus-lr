@@ -941,7 +941,9 @@ def offtarget_hit(chrom, pos):
 # gene/gene_biotype come from whole-gene span overlap only. exonic is always "NA".
 genes_by_chrom = defaultdict(list)  # chrom -> sorted [(start, end, name, biotype)]
 if ensembl_gff_path:
-    opener = gzip.open if ensembl_gff_path.endswith('.gz') else open
+    with open(ensembl_gff_path, 'rb') as fh:
+        is_gzipped = fh.read(2) == b'\x1f\x8b'
+    opener = gzip.open if is_gzipped else open
     with opener(ensembl_gff_path, 'rt') as fh:
         for ln in fh:
             if not ln.strip() or ln.startswith('#'):

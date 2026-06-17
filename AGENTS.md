@@ -111,6 +111,9 @@ cluster**.
   unintended engineered-material integration (off-target payload, plasmid backbone, label swaps,
   parental contamination). Runs for **all** samples, including parentals with no `expected_edit` —
   the parent is the negative control. Design: `docs/exogenous-sequence-search.md`.
+- `workflows/edit-qc/loh.wdl` — LOH calling: filters to informative parental het SNVs, segments the
+  genome against the sample's own het-retention background, and emits a categorical `loh_call`.
+  Criteria, literature basis, and the report-side work order: `docs/loh-calling.md`.
 - `GRCh38.{ref,tertiary,somatic}_map.v3p1p0.template.tsv` — reference/resource map templates.
   - Note: in `GRCh38.tertiary_map.v3p1p0.template.tsv` we set `slivar_max_af` to `1.00`
     (upstream default is `0.03`). This deliberately delays allele-frequency filtering until
