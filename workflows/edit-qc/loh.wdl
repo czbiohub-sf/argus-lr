@@ -5,7 +5,7 @@ import "../wdl-common/wdl/structs.wdl"
 # Task to check for loss of heterozygosity (LOH) around a CRISPR cut site
 task check_loh {
   meta {
-    description: "Check for loss of heterozygosity around a CRISPR cut site using joint-called small variant VCF: count parental HET SNPs retained as HET in the edited sample"
+    description: "Check for loss of heterozygosity around a CRISPR cut site using joint-called small variant VCF: count parental HET SNPs retained as HET in the edited sample. Also emits a genome-wide (all chromosomes) windowed het-intact bedgraph for whole-genome LOH visualization."
   }
 
   parameter_meta {
@@ -17,7 +17,7 @@ task check_loh {
     expected_cut_site: "Expected cut site in chr:pos format (e.g. chr15:65869582)"
     cut_strand: "Strand of the guide at the cut site (+ or -)"
     window_size: "Window size in bp upstream and downstream of the cut site (default 200000)"
-    chrom_window_size: "Window size in bp for chromosome-wide het bedgraph (default 1000000)"
+    chrom_window_size: "Window size in bp for the genome-wide het bedgraph, computed across all chromosomes in joint_vcf (default 100000)"
   }
 
   input {
@@ -140,29 +140,35 @@ with open(f"{sample_id}_loh_summary.tsv", "w") as fh:
     fh.write(f"downstream_het_intact_pct\t{dn_pct:.6f}\n")
 
 # ---------------------------------------------------------------------------
-# Chromosome-wide windowed het analysis → bedgraph
+# Genome-wide windowed het analysis → bedgraph (all chromosomes in the VCF,
+# not just the one carrying the cut site)
 # ---------------------------------------------------------------------------
 chrom_window_size = ~{chrom_window_size}
 
-# Get chromosome length from VCF header (for clean window ends)
+# Get contig order + lengths from VCF header (for chrom ordering and clean window ends)
 import re
 header_result = subprocess.run(
     ["bcftools", "view", "-h", joint_vcf],
     capture_output=True, check=True,
 )
-chrom_len = None
+contig_order = []
+contig_len = {}
 for line in header_result.stdout.decode().splitlines():
-    if line.startswith("##contig=") and f"ID={chrom}," in line:
-        m = re.search(r"length=(\d+)", line)
-        if m:
-            chrom_len = int(m.group(1))
-            break
+    if line.startswith("##contig="):
+        m_id = re.search(r"ID=([^,>]+)", line)
+        if not m_id:
+            continue
+        cid = m_id.group(1)
+        contig_order.append(cid)
+        m_len = re.search(r"length=(\d+)", line)
+        if m_len:
+            contig_len[cid] = int(m_len.group(1))
 
-print(f"Chromosome {chrom} length: {chrom_len}", file=sys.stderr)
+print(f"Found {len(contig_order)} contigs in VCF header", file=sys.stderr)
 
-# Dump all variant positions + GTs on the chromosome in one bcftools pass
+# Dump all variant positions + GTs genome-wide in one bcftools pass
 query_result = subprocess.run(
-    ["bcftools", "query", "-r", chrom, "-f", "%POS[\t%GT]\n", joint_vcf],
+    ["bcftools", "query", "-f", "%CHROM\t%POS[\t%GT]\n", joint_vcf],
     capture_output=True, check=True,
 )
 
@@ -171,34 +177,46 @@ def is_het(gt):
     return len(set(alleles)) > 1 and "." not in alleles
 
 from collections import defaultdict
-window_parent_het = defaultdict(int)
-window_both_het   = defaultdict(int)
+window_parent_het = defaultdict(lambda: defaultdict(int))
+window_both_het   = defaultdict(lambda: defaultdict(int))
+seen_chroms = set()
 
 for line in query_result.stdout.decode().splitlines():
     parts = line.strip().split("\t")
-    if len(parts) < 2:
+    if len(parts) < 3:
         continue
-    pos = int(parts[0])
-    gts = parts[1:]
+    vchrom = parts[0]
+    pos    = int(parts[1])
+    gts    = parts[2:]
     if parent_sample_idx >= len(gts) or sample_idx >= len(gts):
         continue
     if is_het(gts[parent_sample_idx]):
+        seen_chroms.add(vchrom)
         win = pos // chrom_window_size
-        window_parent_het[win] += 1
+        window_parent_het[vchrom][win] += 1
         if is_het(gts[sample_idx]):
-            window_both_het[win] += 1
+            window_both_het[vchrom][win] += 1
+
+# Preserve VCF header contig order; fall back to appended natural order for
+# any chrom seen in the data but absent from the header (shouldn't happen).
+ordered_chroms = [c for c in contig_order if c in seen_chroms]
+ordered_chroms += sorted(seen_chroms - set(ordered_chroms))
 
 bedgraph_file = f"{sample_id}_loh_chrom_het.bedgraph"
+total_windows = 0
 with open(bedgraph_file, "w") as fh:
-    for win in sorted(window_parent_het):
-        start = win * chrom_window_size
-        end   = min((win + 1) * chrom_window_size, chrom_len) if chrom_len else (win + 1) * chrom_window_size
-        phet  = window_parent_het[win]
-        bhet  = window_both_het[win]
-        frac  = bhet / phet
-        fh.write(f"{chrom}\t{start}\t{end}\t{frac:.6f}\n")
+    for vchrom in ordered_chroms:
+        clen = contig_len.get(vchrom)
+        for win in sorted(window_parent_het[vchrom]):
+            start = win * chrom_window_size
+            end   = min((win + 1) * chrom_window_size, clen) if clen else (win + 1) * chrom_window_size
+            phet  = window_parent_het[vchrom][win]
+            bhet  = window_both_het[vchrom][win]
+            frac  = bhet / phet
+            fh.write(f"{vchrom}\t{start}\t{end}\t{frac:.6f}\n")
+            total_windows += 1
 
-print(f"Wrote bedgraph: {bedgraph_file} ({len(window_parent_het)} windows)", file=sys.stderr)
+print(f"Wrote bedgraph: {bedgraph_file} ({total_windows} windows across {len(ordered_chroms)} chromosomes)", file=sys.stderr)
 PYEOF
   >>>
 
