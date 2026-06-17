@@ -19,6 +19,7 @@ import "edit-qc/plot_cnv.wdl" as PlotCNV
 import "edit-qc/offtarget.wdl" as OffTarget
 import "edit-qc/knock_knock.wdl" as KnockKnock
 import "edit-qc/loh.wdl" as LOH
+import "edit-qc/exogenous_search.wdl" as ExogenousSearch
 import "somatic_ports/somatic_annotation.wdl" as Somatic_annotation
 
 workflow humanwgs_family {
@@ -76,6 +77,48 @@ workflow humanwgs_family {
     debug_version: {
       name: "Debug version for testing purposes"
     }
+    exogenous_search: {
+      name: "Run the exogenous sequence search (docs/exogenous-sequence-search.md); searches every sample, including parental/WT, for design payloads, backbone, and user-supplied reagent sequences"
+    }
+    exogenous_query_fasta: {
+      name: "Family-wide extra exogenous query FASTA (lab vector panel, mycoplasma, etc.); searched in every sample alongside per-sample design/reagent sequences"
+    }
+    exogenous_min_query_bp: {
+      name: "Hard floor on exogenous query length (bp); shorter queries fail at config time. Must match the same-named key read by scripts/process_input_config.py"
+    }
+    exogenous_short_query_bp: {
+      name: "At or below this length (bp), an exogenous query is routed to the blastn-short engine instead of minimap2/blastn. Must match the same-named key read by scripts/process_input_config.py"
+    }
+    exogenous_short_max_mismatch: {
+      name: "Maximum absolute mismatch count for a short-tier exogenous query hit to be retained"
+    }
+    exogenous_max_native_loci: {
+      name: "Short exogenous queries with more genome matches than this are flagged low_discrimination"
+    }
+    exogenous_min_hit_bp: {
+      name: "Minimum alignment length (bp) for a long-tier exogenous query hit to be retained"
+    }
+    exogenous_min_identity: {
+      name: "Minimum percent identity (0-1) for the long-tier exogenous query blastn pass"
+    }
+    exogenous_min_informative_bp: {
+      name: "Minimum length (bp) for an exogenous query subinterval with no genomic match to count as informative"
+    }
+    exogenous_min_informative_fraction: {
+      name: "Long exogenous queries with informative_fraction below this are flagged low_discrimination"
+    }
+    exogenous_min_supporting_reads: {
+      name: "Minimum alt AD for a non-0/0 genotype to be tiered 'called' rather than 'trace' in the exogenous search"
+    }
+    exogenous_on_target_window_bp: {
+      name: "A hit within this many bp of any edits[].target in the run is locus_class=on_target"
+    }
+    exogenous_offtarget_window_bp: {
+      name: "A hit within this many bp of a GuideScan2-predicted off-target site is locus_class=predicted_offtarget"
+    }
+    exogenous_include_homology_arms: {
+      name: "Include left_ha/right_ha as class=homology_arm exogenous queries (informational only; set false to drop entirely)"
+    }
   }
 
   input {
@@ -92,6 +135,22 @@ workflow humanwgs_family {
     Int? glnexus_mem_gb
 
     Boolean gpu = false
+
+    # Exogenous sequence search (docs/exogenous-sequence-search.md §3.3)
+    Boolean exogenous_search = true
+    File?   exogenous_query_fasta
+    Int     exogenous_min_query_bp = 25
+    Int     exogenous_short_query_bp = 150
+    Int     exogenous_short_max_mismatch = 2
+    Int     exogenous_max_native_loci = 5
+    Int     exogenous_min_hit_bp = 150
+    Float   exogenous_min_identity = 0.90
+    Int     exogenous_min_informative_bp = 100
+    Float   exogenous_min_informative_fraction = 0.20
+    Int     exogenous_min_supporting_reads = 2
+    Int     exogenous_on_target_window_bp = 10000
+    Int     exogenous_offtarget_window_bp = 1000
+    Boolean exogenous_include_homology_arms = true
 
     # Backend configuration
     String backend
@@ -431,6 +490,91 @@ workflow humanwgs_family {
           cut_strand         = select_first([convert_offtarget_to_bed.expected_cut_strand[sample_index], "+"]),
           runtime_attributes = default_runtime_attributes
       }
+    }
+  }
+
+  #############################################################
+  # 4b) Exogenous sequence search (docs/exogenous-sequence-search.md)
+  #     Not gated on defined(expected_edit): the union query set (§3.4)
+  #     must include parental/WT samples as the negative control /
+  #     label-swap detector. Called once with whole arrays (it scatters
+  #     internally over sample_ids) after the downstream scatter, since
+  #     it needs downstream.phased_sv_vcf / phased_small_variant_vcf.
+  #############################################################
+
+  # expected_edit_jsons/exogenous_sequences_fastas must be pre-filtered
+  # (no None holes — WDL cannot interpolate Array[File?]) with a parallel
+  # *_owners array giving the declaring sample_id at the same index.
+  # Building both arrays from the same defined() check in the same scatter
+  # keeps indices aligned; filtering them independently would silently
+  # mis-attribute a payload to the wrong sample.
+  scatter (exo_idx in range(length(family.samples))) {
+    Array[File]   exogenous_edit_json_for_sample =
+      if defined(family.samples[exo_idx].expected_edit)
+      then [select_first([family.samples[exo_idx].expected_edit])]
+      else []
+    Array[String] exogenous_edit_owner_for_sample =
+      if defined(family.samples[exo_idx].expected_edit)
+      then [sample_id[exo_idx]]
+      else []
+    Array[File]   exogenous_sample_fasta_for_sample =
+      if defined(family.samples[exo_idx].exogenous_sequences_fasta)
+      then [select_first([family.samples[exo_idx].exogenous_sequences_fasta])]
+      else []
+    Array[String] exogenous_sample_fasta_owner_for_sample =
+      if defined(family.samples[exo_idx].exogenous_sequences_fasta)
+      then [sample_id[exo_idx]]
+      else []
+  }
+
+  Array[File]   exogenous_expected_edit_jsons  = flatten(exogenous_edit_json_for_sample)
+  Array[String] exogenous_expected_edit_owners = flatten(exogenous_edit_owner_for_sample)
+  Array[File]   exogenous_sample_fastas        = flatten(exogenous_sample_fasta_for_sample)
+  Array[String] exogenous_sample_fasta_owners  = flatten(exogenous_sample_fasta_owner_for_sample)
+
+  # ensembl_gff comes from the tertiary map, only guaranteed to exist when
+  # tertiary_map_file is supplied; gene annotation of genomic_other sites is
+  # optional, so fall back to unset instead of requiring it here.
+  File? exogenous_ensembl_gff =
+    if defined(tertiary_map_file)
+    then read_map(select_first([tertiary_map_file]))["ensembl_gff"]  # !FileCoercion
+    else None
+
+  # No-op rather than fail when the union query set would be empty: no
+  # expected_edit, no sample reagent FASTA, and no family-wide extra FASTA.
+  Boolean exogenous_union_nonempty =
+    length(exogenous_expected_edit_jsons) > 0
+    || length(exogenous_sample_fastas) > 0
+    || defined(exogenous_query_fasta)
+
+  if (exogenous_search && exogenous_union_nonempty) {
+    call ExogenousSearch.exogenous_search as run_exogenous_search {
+      input:
+        sample_ids                 = sample_id,
+        phased_sv_vcf              = downstream.phased_sv_vcf,
+        phased_small_variant_vcf   = downstream.phased_small_variant_vcf,
+        offtarget_beds             = convert_offtarget_to_bed.offtarget_bed,
+        expected_edit_jsons        = exogenous_expected_edit_jsons,
+        expected_edit_owners       = exogenous_expected_edit_owners,
+        exogenous_sequences_fastas = exogenous_sample_fastas,
+        exogenous_sequences_owners = exogenous_sample_fasta_owners,
+        exogenous_query_fasta      = exogenous_query_fasta,
+        ensembl_gff                = exogenous_ensembl_gff,
+        ref_fasta                  = ref_map["fasta"],        # !FileCoercion
+        ref_fasta_index            = ref_map["fasta_index"],  # !FileCoercion
+        include_homology_arms      = exogenous_include_homology_arms,
+        min_query_bp               = exogenous_min_query_bp,
+        short_query_bp             = exogenous_short_query_bp,
+        short_max_mismatch         = exogenous_short_max_mismatch,
+        max_native_loci            = exogenous_max_native_loci,
+        min_hit_bp                 = exogenous_min_hit_bp,
+        min_identity               = exogenous_min_identity,
+        min_informative_bp         = exogenous_min_informative_bp,
+        min_informative_fraction   = exogenous_min_informative_fraction,
+        min_supporting_reads       = exogenous_min_supporting_reads,
+        on_target_window_bp        = exogenous_on_target_window_bp,
+        offtarget_window_bp        = exogenous_offtarget_window_bp,
+        runtime_attributes         = default_runtime_attributes
     }
   }
 
@@ -990,6 +1134,9 @@ workflow humanwgs_family {
     Array[File?] knock_knock_outcome_png_tarball           = knock_knock.outcome_png_tarball
 
     # LOH analysis outputs
+    Array[String?] loh_call                        = check_loh.loh_call
+    Array[Float?]  loh_global_het_retention        = check_loh.global_het_retention
+    Array[File?]   loh_segments                    = check_loh.loh_segments
     Array[String?] loh_het_intact_upstream_ratio   = check_loh.het_intact_upstream_ratio
     Array[String?] loh_het_intact_downstream_ratio = check_loh.het_intact_downstream_ratio
     Array[Float?]  loh_het_intact_upstream_pct     = check_loh.het_intact_upstream_pct
@@ -1003,6 +1150,14 @@ workflow humanwgs_family {
     Array[File?] offtarget_kmer_csv   = create_kmer_csv.kmer_csv
     Array[File?] offtarget_csv        = guidescan_enumerate.offtarget_csv
     Array[File?] offtarget_bed        = convert_offtarget_to_bed.offtarget_bed
+
+    # Exogenous sequence search outputs (docs/exogenous-sequence-search.md)
+    Array[File]? exogenous_sites_tsv                 = run_exogenous_search.exogenous_sites_tsv
+    Array[File]? exogenous_hits_tsv                  = run_exogenous_search.exogenous_hits_tsv
+    Array[File]? exogenous_sites_bed                 = run_exogenous_search.exogenous_sites_bed
+    Array[File]? exogenous_summary_tsv               = run_exogenous_search.exogenous_summary_tsv
+    Array[File]? exogenous_insertionome_stats_tsv    = run_exogenous_search.insertionome_stats_tsv
+    File?        exogenous_query_manifest_tsv        = run_exogenous_search.exogenous_query_manifest_tsv
 
     # CNVpytor outputs
     Array[File] cnvpytor_pytor_file      = cnvpytor_plot.pytor_file

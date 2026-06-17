@@ -12,6 +12,7 @@ struct Sample {
   String? father_id
   String? mother_id
   File? expected_edit
+  File? exogenous_sequences_fasta   # sample-specific reagent sequences
 
   # Pre-computed assembly outputs; when provided, hifiasm is skipped
   File? precomputed_asm_hap1  # hifiasm hap1 GFA

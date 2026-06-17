@@ -106,6 +106,11 @@ cluster**.
 
 - `workflows/family.wdl` — entrypoint. Edit-QC sub-workflows under `workflows/edit-qc/`.
 - `workflows/edit-qc/crispr_edit.schema.json` — **authoritative** schema for expected-edit JSON.
+- `workflows/edit-qc/exogenous_search.wdl` — searches donor/user sequences against the
+  sequence-resolved insertions already called in the SV + small-variant VCFs, to surface
+  unintended engineered-material integration (off-target payload, plasmid backbone, label swaps,
+  parental contamination). Runs for **all** samples, including parentals with no `expected_edit` —
+  the parent is the negative control. Design: `docs/exogenous-sequence-search.md`.
 - `GRCh38.{ref,tertiary,somatic}_map.v3p1p0.template.tsv` — reference/resource map templates.
   - Note: in `GRCh38.tertiary_map.v3p1p0.template.tsv` we set `slivar_max_af` to `1.00`
     (upstream default is `0.03`). This deliberately delays allele-frequency filtering until
