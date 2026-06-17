@@ -25,6 +25,10 @@
 
 set -euo pipefail
 
+# Capture the caller's original working directory before any `cd` below,
+# so relative paths in the input config can also be resolved against it.
+ORIG_CWD="$(pwd)"
+
 # Function to show help message
 show_help() {
     cat <<- EOF
@@ -258,7 +262,7 @@ chmod +x "$WORK_DIR/process_input_config.py"
 
 # Submit the SLURM job
 echo "Submitting input processing job..."
-srun -u --cpus-per-task=16 --mem=16G --time=4:00:00 python3 process_input_config.py "$INPUT_CONFIG_JSON"
+srun -u --cpus-per-task=16 --mem=16G --time=4:00:00 python3 process_input_config.py "$INPUT_CONFIG_JSON" "$ORIG_CWD"
 
 echo ""
 echo "Phase 2 input processing complete."

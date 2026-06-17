@@ -40,10 +40,35 @@ def should_copy_file(dest_path):
     return False
 
 
+def resolve_path(path, config_dir, orig_cwd):
+    """Resolve a possibly-relative path.
+
+    This script runs with cwd set to the work dir, not the config file's
+    directory or the caller's invocation directory, so relative paths in the
+    config must be resolved explicitly. A relative path is tried against the
+    config file's directory first (the more common convention), falling back
+    to the launch invocation's original cwd if not found there.
+    """
+    if not path or os.path.isabs(path):
+        return path
+    config_relative = os.path.normpath(os.path.join(config_dir, path))
+    if os.path.exists(config_relative):
+        return config_relative
+    cwd_relative = os.path.normpath(os.path.join(orig_cwd, path))
+    if os.path.exists(cwd_relative):
+        return cwd_relative
+    # Neither exists; return the config-relative candidate so downstream
+    # existence checks report a sensible resolved path in warnings.
+    return config_relative
+
+
 def main():
-    if len(sys.argv) != 2:
-        print("Usage: python3 process_input_config.py <input_config_json>")
+    if len(sys.argv) not in (2, 3):
+        print("Usage: python3 process_input_config.py <input_config_json> [orig_cwd]")
         sys.exit(1)
+
+    config_dir = os.path.dirname(os.path.abspath(sys.argv[1]))
+    orig_cwd = os.path.abspath(sys.argv[2]) if len(sys.argv) == 3 else os.getcwd()
 
     # Read input config
     with open(sys.argv[1], 'r') as f:
@@ -63,6 +88,8 @@ def main():
 
         for sample in family["samples"]:
             new_sample = sample.copy()
+
+            sample["hifi_reads"] = [resolve_path(p, config_dir, orig_cwd) for p in sample["hifi_reads"]]
 
             # Merge all HiFi reads files into one BAM while stripping tags
             merged_filename = f"{sample['sample_id']}_hifi_reads_merged.bam"
@@ -120,7 +147,7 @@ def main():
             # Copy precomputed assembly GFA files if provided
             for gfa_key in ("precomputed_asm_hap1", "precomputed_asm_hap2"):
                 if gfa_key in sample and sample[gfa_key]:
-                    gfa_path = sample[gfa_key]
+                    gfa_path = resolve_path(sample[gfa_key], config_dir, orig_cwd)
                     if os.path.exists(gfa_path):
                         num = gfa_key[-1]
                         filename = f"{sample['sample_id']}.asm.bp.hap{num}.p_ctg.gfa"
@@ -136,7 +163,7 @@ def main():
 
             # Process per-sample expected_edit files
             if "expected_edit" in sample and sample["expected_edit"]:
-                expected_edit_path = sample["expected_edit"]
+                expected_edit_path = resolve_path(sample["expected_edit"], config_dir, orig_cwd)
                 if os.path.exists(expected_edit_path):
                     # Create unique filename based on sample ID
                     filename = f"{sample['sample_id']}_expected_edits.json"
@@ -162,7 +189,7 @@ def main():
     for ref_key in ref_files:
         full_key = f"humanwgs_family.{ref_key}"
         if full_key in config:
-            ref_path = config[full_key]
+            ref_path = resolve_path(config[full_key], config_dir, orig_cwd)
             if os.path.exists(ref_path):
                 filename = f"{ref_key}.tsv"
                 dest_path = inputs_dir / filename
