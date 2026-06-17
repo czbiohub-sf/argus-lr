@@ -1,7 +1,7 @@
 version: 1.2
 
 workflows:
-  - name: HiFi-human-WGS-WDL-family
+  - name: argus-lr-family
     subclass: WDL
     primaryDescriptorPath: /workflows/family.wdl
     readMePath: /docs/family.md

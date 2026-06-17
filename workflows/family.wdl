@@ -23,7 +23,7 @@ import "somatic_ports/somatic_annotation.wdl" as Somatic_annotation
 
 workflow humanwgs_family {
   meta {
-    description: "PacBio HiFi human whole genome sequencing pipeline, with joint calling for related samples."
+    description: "Argus LR: QC pipeline for HiFi human WGS CRISPR-editing experiments, built on PacBio's HiFi-human-WGS-WDL joint-calling pipeline."
   }
 
   parameter_meta {

@@ -1,17 +1,21 @@
-<h1 align="center"><img width="300px" src="https://github.com/PacificBiosciences/HiFi-human-WGS-WDL/blob/main/images/logo_wdl_workflows.svg" alt="PacBio WGS Variant Pipeline"/></h1>
+<h1 align="center"><img width="500px" src="images/pipeline-overview.svg" alt="Argus LR pipeline overview"/></h1>
 
-<h1 align="center">HiFi Human WGS CRISPR Edit QC Pipeline</h1>
+<h1 align="center">Argus LR</h1>
 
-Workflow for analyzing human PacBio whole genome sequencing (WGS) data with CRISPR editing quality control using [Workflow Description Language (WDL)](https://openwdl.org/).
+<p align="center"><em>(formerly HiFi-human-WGS-editing-QC-WDL)</em></p>
 
-**This is a fork of the [PacBio HiFi-human-WGS-WDL pipeline](https://github.com/PacificBiosciences/HiFi-human-WGS-WDL) customized for CRISPR editing experiments.** This fork adds edit-specific QC analysis while maintaining the core variant calling and analysis features.
+QC pipeline for HiFi WGS CRISPR-editing experiments (HDR knock-ins on PacBio long reads), using [Workflow Description Language (WDL)](https://openwdl.org/).
+
+## Provenance
+
+Argus LR is built on top of PacBio's [HiFi-human-WGS-WDL](https://github.com/PacificBiosciences/HiFi-human-WGS-WDL) pipeline, which provides the underlying germline/somatic joint variant-calling workflow for PacBio HiFi WGS data. It started as a fork, but has since diverged into an independently maintained pipeline purpose-built for a different problem: QC of CRISPR-editing experiments in a research cell-line engineering setting — validating HDR knock-ins, checking for off-target edits and loss-of-heterozygosity around the cut site, and classifying edit outcomes (via [knock-knock](https://github.com/jeffhussmann/knock-knock)) — on top of the inherited variant-calling core. Argus LR is not affiliated with or endorsed by Pacific Biosciences.
 
 - Docker images used by this workflow are defined in [the wdl-dockerfiles repo](../../../wdl-dockerfiles). Images are hosted in PacBio's [quay.io repo](https://quay.io/organization/pacbio).
-- Common tasks that may be reused within or between workflows are defined in [the wdl-common repo](../../../wdl-common). Note: In this fork, `wdl-common` is not actively maintained.
+- Common tasks that may be reused within or between workflows are defined in [the wdl-common repo](../../../wdl-common). Note: `wdl-common` is inherited from upstream and not actively maintained by Argus LR.
 
 ## Workflow
 
-**Only the `family` workflow is supported in this fork.** The family workflow is designed to analyze cohorts of related samples, which is ideal for CRISPR editing experiments where you typically have:
+**Only the `family` workflow is supported.** The family workflow is designed to analyze cohorts of related samples, which is ideal for CRISPR editing experiments where you typically have:
 - Parental (wild-type) samples
 - Edited clones derived from the parent
 - Optional additional family relationships
@@ -29,11 +33,11 @@ The workflow analyzes human PacBio HiFi whole genome sequencing data and include
 
 ## Setup
 
-This fork uses git submodules for common tasks. To clone the repository with submodules:
+Argus LR uses git submodules for common tasks. To clone the repository with submodules:
 
 ```bash
 git clone --recurse-submodules \
-  git@github.com:czbiohub-sf/HiFi-human-WGS-editing-QC-WDL.git
+  git@github.com:czbiohub-sf/argus-lr.git
 ```
 
 **For biohub-specific setup instructions** including conda environment setup, reference data download, and running the pipeline, see [docs/biohub-setup.md](docs/biohub-setup.md).
@@ -91,7 +95,7 @@ Key steps:
 
 See [docs/biohub-setup.md](docs/biohub-setup.md) for detailed instructions.
 
-**Automated workflow setup**: This fork includes a `launch.sh` script that automates file staging and workflow setup. See [scripts/README.md](scripts/README.md) for details.
+**Automated workflow setup**: Argus LR includes a `launch.sh` script that automates file staging and workflow setup. See [scripts/README.md](scripts/README.md) for details.
 
 ### Running the workflow
 
@@ -124,7 +128,7 @@ miniwdl run --verbose \
   -i input_config.json
 ```
 
-**Note**: This fork is primarily tested with miniwdl on HPC/SLURM environments. Support for other backends (Azure, GCP, AWS) may be limited.
+**Note**: Argus LR is primarily tested with miniwdl on HPC/SLURM environments. Support for other backends (Azure, GCP, AWS) may be limited.
 
 ## Workflow inputs
 
@@ -192,4 +196,6 @@ Tool versions and Docker images used in these workflows can be found in the [too
 
 ## DISCLAIMER
 
-TO THE GREATEST EXTENT PERMITTED BY APPLICABLE LAW, THIS WEBSITE AND ITS CONTENT, INCLUDING ALL SOFTWARE, SOFTWARE CODE, SITE-RELATED SERVICES, AND DATA, ARE PROVIDED "AS IS," WITH ALL FAULTS, WITH NO REPRESENTATIONS OR WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING, BUT NOT LIMITED TO, ANY WARRANTIES OF MERCHANTABILITY, SATISFACTORY QUALITY, NON-INFRINGEMENT OR FITNESS FOR A PARTICULAR PURPOSE. ALL WARRANTIES ARE REJECTED AND DISCLAIMED. YOU ASSUME TOTAL RESPONSIBILITY AND RISK FOR YOUR USE OF THE FOREGOING. PACBIO IS NOT OBLIGATED TO PROVIDE ANY SUPPORT FOR ANY OF THE FOREGOING, AND ANY SUPPORT PACBIO DOES PROVIDE IS SIMILARLY PROVIDED WITHOUT REPRESENTATION OR WARRANTY OF ANY KIND. NO ORAL OR WRITTEN INFORMATION OR ADVICE SHALL CREATE A REPRESENTATION OR WARRANTY OF ANY KIND. ANY REFERENCES TO SPECIFIC PRODUCTS OR SERVICES ON THE WEBSITES DO NOT CONSTITUTE OR IMPLY A RECOMMENDATION OR ENDORSEMENT BY PACBIO.
+TO THE GREATEST EXTENT PERMITTED BY APPLICABLE LAW, THIS SOFTWARE AND ITS CONTENT, INCLUDING ALL SOFTWARE, SOFTWARE CODE, AND DATA, ARE PROVIDED "AS IS," WITH ALL FAULTS, WITH NO REPRESENTATIONS OR WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING, BUT NOT LIMITED TO, ANY WARRANTIES OF MERCHANTABILITY, SATISFACTORY QUALITY, NON-INFRINGEMENT OR FITNESS FOR A PARTICULAR PURPOSE. ALL WARRANTIES ARE REJECTED AND DISCLAIMED. YOU ASSUME TOTAL RESPONSIBILITY AND RISK FOR YOUR USE OF THE FOREGOING. THE MAINTAINERS ARE NOT OBLIGATED TO PROVIDE ANY SUPPORT FOR ANY OF THE FOREGOING, AND ANY SUPPORT THAT IS PROVIDED IS SIMILARLY PROVIDED WITHOUT REPRESENTATION OR WARRANTY OF ANY KIND. NO ORAL OR WRITTEN INFORMATION OR ADVICE SHALL CREATE A REPRESENTATION OR WARRANTY OF ANY KIND. ANY REFERENCES TO SPECIFIC PRODUCTS OR SERVICES DO NOT CONSTITUTE OR IMPLY A RECOMMENDATION OR ENDORSEMENT.
+
+See [NOTICE.md](NOTICE.md) for licensing and attribution details regarding code inherited from PacBio's HiFi-human-WGS-WDL pipeline.

@@ -1,6 +1,6 @@
 # Tool versions and Containers
 
-> **Note**: This fork adds additional containers for CRISPR editing QC and somatic variant analysis. Core pipeline containers are inherited from the upstream PacBio pipeline.
+> **Note**: Argus LR adds additional containers for CRISPR editing QC and somatic variant analysis. Core pipeline containers are inherited from the upstream PacBio pipeline.
 
 Containers are used to package tools and their dependencies. This ensures that the tools are reproducible and can be run on any system that supports the container runtime. Our containers are built using [Docker](https://www.docker.com/) and are compatible with any container runtime that supports the OCI Image Specification, like [Singularity](https://sylabs.io/singularity/) or [Podman](https://podman.io/).
 
