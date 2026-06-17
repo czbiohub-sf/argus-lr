@@ -234,6 +234,22 @@ bash scripts/create_image_manifest.sh
 echo "Prepulling container images to cache..."
 bash scripts/populate_miniwdl_singularity_cache.sh image_manifest.txt "$ACTUAL_CACHE_DIR/singularity_cache"
 
+# Retry under local /tmp if the build tmpdir's filesystem lacks xattr support.
+build_apptainer_image() {
+    local sif="$1"
+    local def="$2"
+    if apptainer build --force --fakeroot "$sif" "$def"; then
+        return 0
+    fi
+    echo "apptainer build failed (possibly missing xattr support on $APPTAINER_TMPDIR); retrying with build tmpdir under /tmp..." >&2
+    local fallback_tmp
+    fallback_tmp="$(mktemp -d /tmp/apptainer_build.XXXXXX)"
+    local status=0
+    APPTAINER_TMPDIR="$fallback_tmp" apptainer build --force --fakeroot "$sif" "$def" || status=$?
+    rm -rf "$fallback_tmp"
+    return $status
+}
+
 # Build the knock-knock image if it's not already in the shared cache. There is no
 # prebuilt/pullable knock-knock container, so (unlike the images above) it's built
 # locally from knock-knock.def. Uses the SAME singularity_cache dir as the prepulled
@@ -245,7 +261,7 @@ if [[ -f "$KK_SIF" ]]; then
     echo "knock-knock image already exists: $KK_SIF"
 else
     echo "Building knock-knock image (no prebuilt container; this can take a while)..."
-    apptainer build --fakeroot "$KK_SIF" "$REPO_ROOT/knock-knock.def"
+    build_apptainer_image "$KK_SIF" "$REPO_ROOT/knock-knock.def"
 fi
 
 # Build the report-generator image the same way. hifi-wgs-editing-qc-report is a separate
@@ -285,7 +301,7 @@ else
             (cd "$REPORT_REPO" && bash download_giab_segdup.sh)
         fi
         echo "Building report-generator image (no prebuilt container; this can take a while)..."
-        (cd "$REPORT_REPO" && apptainer build --fakeroot "$REPORT_SIF" hifi-wgs-qc-report.def)
+        (cd "$REPORT_REPO" && build_apptainer_image "$REPORT_SIF" hifi-wgs-qc-report.def)
     fi
 fi
 
