@@ -740,7 +740,7 @@ task search_insertionome_blastn {
     : > "${OUT}"
 
     if [ -s ~{query_long_fasta} ] && [ -s ~{insertionome_fasta} ]; then
-      PERC_IDENTITY=$(python3 -c "print(~{min_identity} * 100)")
+      PERC_IDENTITY=$(awk -v v="~{min_identity}" 'BEGIN { print v * 100 }')
       blastn \
         -query ~{query_long_fasta} \
         -subject ~{insertionome_fasta} \
