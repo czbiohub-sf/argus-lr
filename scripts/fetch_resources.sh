@@ -47,7 +47,7 @@ VER=$(m bundle_version)
 VERp=${VER//./p}
 TAR_NAME=$(m bundle_tar)
 RECORD=$(m bundle_zenodo_record)
-WANT_SHA=$(m bundle_sha256)
+WANT_MD5=$(m bundle_md5)
 TREE_NAME="editing-qc-resources-${VER}"
 URL="https://zenodo.org/records/${RECORD}/files/${TAR_NAME}"
 
@@ -67,12 +67,12 @@ else
 		wget -c -O "${TAR_NAME}" "${URL}"
 	fi
 
-	if [[ "${WANT_SHA}" != "TBD" ]]; then
-		echo ">>> Verifying bundle sha256"
-		echo "${WANT_SHA}  ${TAR_NAME}" | sha256sum -c - || {
+	if [[ "${WANT_MD5}" != "TBD" ]]; then
+		echo ">>> Verifying bundle md5"
+		echo "${WANT_MD5}  ${TAR_NAME}" | md5sum -c - || {
 			echo "ERROR: checksum mismatch. Delete ${DEST}/${TAR_NAME} and re-run." >&2; exit 1; }
 	else
-		echo "WARNING: manifest bundle_sha256 is TBD — skipping bundle verification." >&2
+		echo "WARNING: manifest bundle_md5 is TBD — skipping bundle verification." >&2
 	fi
 
 	echo ">>> Extracting"
