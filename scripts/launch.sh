@@ -263,11 +263,30 @@ elif [[ ! -f "$REPORT_REPO/hifi-wgs-qc-report.def" ]]; then
     echo "  Run: git submodule update --init --recursive"
     echo "  Skipping automatic report generation for this run. Use --skip-report to silence this warning."
     SKIP_REPORT=true
-elif [[ -f "$REPORT_SIF" ]]; then
-    echo "report-generator image already exists: $REPORT_SIF"
 else
-    echo "Building report-generator image (no prebuilt container; this can take a while)..."
-    apptainer build --fakeroot "$REPORT_SIF" "$REPORT_REPO/hifi-wgs-qc-report.def"
+    # Staleness check: the submodule has its own dev cadence, and the .sif is a
+    # local build artifact that miniwdl/apptainer never re-derives automatically.
+    # If any tracked submodule file (code, .def/Dockerfile, reference_data/) is
+    # newer than the cached .sif, rebuild instead of silently running a stale image.
+    REPORT_STALE_FILE=""
+    if [[ -f "$REPORT_SIF" ]]; then
+        REPORT_STALE_FILE=$(cd "$REPORT_REPO" && git ls-files -z | xargs -0 -I{} find "{}" -newer "$REPORT_SIF" 2>/dev/null | head -n1)
+    fi
+    if [[ -f "$REPORT_SIF" && -z "$REPORT_STALE_FILE" ]]; then
+        echo "report-generator image already exists and is up to date: $REPORT_SIF"
+    else
+        if [[ -n "$REPORT_STALE_FILE" ]]; then
+            echo "report-generator image is stale (submodule file newer than .sif: $REPORT_STALE_FILE) - rebuilding."
+        fi
+        # The GIAB difficult-mapping BED is baked into the image via the .def file's
+        # %files stanza, so it must exist in the submodule checkout before the build.
+        if [[ ! -f "$REPORT_REPO/reference_data/GRCh38_alllowmapandsegdupregions.bed.gz" ]]; then
+            echo "Fetching GIAB GRCh38 difficult-mapping reference (one-time)..."
+            (cd "$REPORT_REPO" && bash download_giab_segdup.sh)
+        fi
+        echo "Building report-generator image (no prebuilt container; this can take a while)..."
+        apptainer build --fakeroot "$REPORT_SIF" "$REPORT_REPO/hifi-wgs-qc-report.def"
+    fi
 fi
 
 # Create work directory structure
