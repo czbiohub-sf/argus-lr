@@ -12,9 +12,9 @@ Workflows can be run in Azure by setting up [Cromwell on Azure (CoA)](https://gi
 
 ### Filling out workflow inputs
 
-Fill out any information missing in [the inputs file](https://github.com/PacificBiosciences/HiFi-human-WGS-WDL/blob/main/backends/azure/singleton.azure.inputs.json).
+Fill out any information missing in [the inputs file](https://github.com/PacificBiosciences/HiFi-human-WGS-WDL/blob/main/backends/azure/family.azure.inputs.json).
 
-See [the inputs section of the main README](./singleton.md#inputs) for more information on the structure of the inputs.json file.
+See [the inputs section of the main README](./family.md#inputs) for more information on the structure of the inputs.json file.
 
 ### Running via Cromwell on Azure
 
@@ -36,4 +36,4 @@ wget https://zenodo.org/record/17086906/files/hifi-wdl-resources-v3.1.0.tar
 tar -xvf hifi-wdl-resources-v3.1.0.tar
 ```
 
-Upload the hifi-wdl-resources-v3.1.0 directory to Azure Blob Storage. The reference data can be uploaded to any blob storage container for which your Cromwell on Azure instance has access.  Update the [Azure input file template](https://github.com/PacificBiosciences/HiFi-human-WGS-WDL/blob/main/backends/azure/singleton.azure.inputs.json) with the path to the reference data in blob storage.
+Upload the hifi-wdl-resources-v3.1.0 directory to Azure Blob Storage. The reference data can be uploaded to any blob storage container for which your Cromwell on Azure instance has access.  Update the [Azure input file template](https://github.com/PacificBiosciences/HiFi-human-WGS-WDL/blob/main/backends/azure/family.azure.inputs.json) with the path to the reference data in blob storage.
