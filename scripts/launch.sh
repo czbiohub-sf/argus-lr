@@ -245,7 +245,8 @@ build_apptainer_image() {
     local fallback_tmp
     fallback_tmp="$(mktemp -d /tmp/apptainer_build.XXXXXX)"
     local status=0
-    APPTAINER_TMPDIR="$fallback_tmp" apptainer build --force --fakeroot "$sif" "$def" || status=$?
+    APPTAINER_TMPDIR="$fallback_tmp" SINGULARITY_TMPDIR="$fallback_tmp" \
+        apptainer build --force --fakeroot "$sif" "$def" || status=$?
     rm -rf "$fallback_tmp"
     return $status
 }
@@ -294,14 +295,31 @@ else
         if [[ -n "$REPORT_STALE_FILE" ]]; then
             echo "report-generator image is stale (submodule file newer than .sif: $REPORT_STALE_FILE) - rebuilding."
         fi
-        # The GIAB difficult-mapping BED is baked into the image via the .def file's
-        # %files stanza, so it must exist in the submodule checkout before the build.
+        # reference_data/ is baked into the image via the .def file's %files stanza, so
+        # its contents must exist in the submodule checkout before the build. Both steps
+        # need bgzip/tabix from the conda environment (see guardrail 7).
+        # The report is a post-run convenience; a failure here must not take down the
+        # pipeline run itself, so degrade to --skip-report instead of aborting under set -e.
+        report_build_ok=true
         if [[ ! -f "$REPORT_REPO/reference_data/GRCh38_alllowmapandsegdupregions.bed.gz" ]]; then
             echo "Fetching GIAB GRCh38 difficult-mapping reference (one-time)..."
-            (cd "$REPORT_REPO" && bash download_giab_segdup.sh)
+            (cd "$REPORT_REPO" && bash download_giab_segdup.sh) || report_build_ok=false
         fi
-        echo "Building report-generator image (no prebuilt container; this can take a while)..."
-        (cd "$REPORT_REPO" && build_apptainer_image "$REPORT_SIF" hifi-wgs-qc-report.def)
+        if [[ ! -f "$REPORT_REPO/reference_data/tp53_flaggable.csv.gz" ]]; then
+            echo "Building TP53 flaggable-mutation database (one-time)..."
+            (cd "$REPORT_REPO" && PYTHONPATH="$REPORT_REPO" python3 prepare_tp53_db.py) \
+                || report_build_ok=false
+        fi
+        if [[ "$report_build_ok" == "true" ]]; then
+            echo "Building report-generator image (no prebuilt container; this can take a while)..."
+            (cd "$REPORT_REPO" && build_apptainer_image "$REPORT_SIF" hifi-wgs-qc-report.def) || report_build_ok=false
+        fi
+        if [[ "$report_build_ok" != "true" ]]; then
+            echo "WARNING: report-generator image build failed. Continuing without automatic report" >&2
+            echo "  generation; the workflow run itself is unaffected. Re-run generate_reports.py" >&2
+            echo "  manually once the build issue is resolved." >&2
+            SKIP_REPORT=true
+        fi
     fi
 fi
 
