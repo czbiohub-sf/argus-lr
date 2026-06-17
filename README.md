@@ -8,7 +8,14 @@ QC pipeline for HiFi WGS CRISPR-editing experiments (HDR knock-ins on PacBio lon
 
 ## Provenance
 
-Argus LR is built on top of PacBio's [HiFi-human-WGS-WDL](https://github.com/PacificBiosciences/HiFi-human-WGS-WDL) pipeline, which provides the underlying germline/somatic joint variant-calling workflow for PacBio HiFi WGS data. It started as a fork, but has since diverged into an independently maintained pipeline purpose-built for a different problem: QC of CRISPR-editing experiments in a research cell-line engineering setting — validating HDR knock-ins, checking for off-target edits and loss-of-heterozygosity around the cut site, and classifying edit outcomes (via [knock-knock](https://github.com/jeffhussmann/knock-knock)) — on top of the inherited variant-calling core. Argus LR is not affiliated with or endorsed by Pacific Biosciences.
+Argus LR is built on top of PacBio's
+[HiFi-human-WGS-WDL](https://github.com/PacificBiosciences/HiFi-human-WGS-WDL) pipeline, which
+provides the underlying germline/somatic joint variant-calling workflow for PacBio HiFi WGS
+data. Argus LR is an independently maintained pipeline purpose-built for QC of CRISPR-editing
+experiments in a research cell-line engineering setting: validating HDR knock-ins, checking for
+off-target edits and loss-of-heterozygosity around the cut site, and classifying edit outcomes (via
+[knock-knock](https://github.com/jeffhussmann/knock-knock)), on top of the inherited
+variant-calling core. Argus LR is not affiliated with or endorsed by Pacific Biosciences. 
 
 - Docker images used by this workflow are defined in [the wdl-dockerfiles repo](../../../wdl-dockerfiles). Images are hosted in PacBio's [quay.io repo](https://quay.io/organization/pacbio).
 - Common tasks that may be reused within or between workflows are defined in [the wdl-common repo](../../../wdl-common). Note: `wdl-common` is inherited from upstream and not actively maintained by Argus LR.
