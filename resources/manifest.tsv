@@ -13,8 +13,8 @@ bundle_version	v3.1.0
 bundle_tar	editing-qc-resources-v3.1.0.tar
 # Zenodo record holding the frozen bundle.
 bundle_zenodo_record	20856447
-# sha256 of the bundle tar; written by build_resource_bundle.sh, checked by fetch.
-bundle_sha256	2fb5f71f6af9c69cfdf34edc4e75a208fb6db8fdfe48a8bfffa504e938a77763
+# md5 of the bundle tar (Zenodo's API only exposes md5); checked by fetch.
+bundle_md5	91c23ec0c46216adfdb924b356a695b6
 #
 # --- redistributable upstreams (frozen INTO the bundle) -----------------------
 # key	value

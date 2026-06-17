@@ -208,7 +208,6 @@ find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA25
 cd "${OUT_DIR}"
 echo ">>> Creating ${TAR}"
 tar -cf "${TAR}" "${TREE_NAME}"
-BUNDLE_SHA=$(sha256sum "${TAR}" | awk '{print $1}')
 
 if [[ ${KEEP_EXTRACTED} -eq 0 ]]; then rm -rf "${TREE}"; fi
 
@@ -216,12 +215,14 @@ cat <<EOF
 
 ================================================================================
 Bundle built:  ${TAR}
-bundle_sha256: ${BUNDLE_SHA}
 
 NEXT STEPS:
-  1. Update resources/manifest.tsv:  bundle_sha256<TAB>${BUNDLE_SHA}
-  2. Upload ${TREE_NAME}.tar to your Zenodo record, then set
+  1. Upload ${TREE_NAME}.tar to your Zenodo record, then set
      bundle_zenodo_record to the new record id.
+  2. Read the md5 Zenodo computed for the file (record API: .files[].checksum)
+     and update resources/manifest.tsv:  bundle_md5<TAB><that md5>
+     (don't use a locally-computed hash — Zenodo may not preserve the upload
+     byte-for-byte, e.g. it can rewrite tar mtimes).
   3. Commit manifest.tsv.
 dbNSFP is NOT in this bundle (license-gated); users obtain it via fetch_resources.sh.
 ================================================================================
