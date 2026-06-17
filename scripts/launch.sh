@@ -285,7 +285,7 @@ else
             (cd "$REPORT_REPO" && bash download_giab_segdup.sh)
         fi
         echo "Building report-generator image (no prebuilt container; this can take a while)..."
-        apptainer build --fakeroot "$REPORT_SIF" "$REPORT_REPO/hifi-wgs-qc-report.def"
+        (cd "$REPORT_REPO" && apptainer build --fakeroot "$REPORT_SIF" hifi-wgs-qc-report.def)
     fi
 fi
 
