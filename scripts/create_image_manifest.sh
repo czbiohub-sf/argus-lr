@@ -14,7 +14,7 @@ grep '@sha' -h -r workflows/ \
 # otherwise missed by the @sha grep above, so they never get prepulled and pull live at
 # runtime -- a common cause of build-temp/registry failures. Exclude digest-pinned images,
 # the runtime_attributes registry interpolation, and the locally-built `knock-knock` image
-# (built separately by scripts/setup.sh).
+# (built separately by scripts/launch.sh, into the same shared singularity_cache).
 grep -hroE 'docker:[[:space:]]*"[^"]+"' workflows/ \
 | sed -E 's/^docker:[[:space:]]*"//; s/"$//' \
 | grep -vE '@sha256|~\{|^knock-knock$' \

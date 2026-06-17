@@ -8,10 +8,16 @@
 #
 #   --dest DIR    where to extract the bundle (default: repo root)
 #   --dbnsfp FILE path to your licensed dbNSFP bgzip (+ .tbi alongside); the
-#                 somatic map is patched to point at it. Omit to leave a clearly
-#                 marked placeholder you fill in later.
+#                 somatic map is patched to point at it. Omit to leave the
+#                 dbNSFP-dependent fields blank — LoF-annotation steps that need
+#                 dbNSFP (including BCOR loss-of-function reporting) are then
+#                 skipped by the workflow rather than failing.
 #
 # If a download is interrupted, just re-run — it resumes from where it stopped.
+#
+# Adding dbNSFP after the fact: if the bundle is already extracted under DEST,
+# re-running with just --dbnsfp (no re-download) patches the somatic map in place:
+#   ./scripts/fetch_resources.sh --dbnsfp /path/to/dbNSFP_grch38.gz
 set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -48,31 +54,37 @@ URL="https://zenodo.org/records/${RECORD}/files/${TAR_NAME}"
 mkdir -p "${DEST}"
 cd "${DEST}"
 
-echo ">>> Fetching ${TAR_NAME} from Zenodo record ${RECORD} (resumable)"
-if command -v aria2c >/dev/null 2>&1; then
-	aria2c -x8 -s8 -c -o "${TAR_NAME}" "${URL}"
+if [[ -d "${TREE_NAME}" ]]; then
+	echo ">>> ${DEST}/${TREE_NAME} already exists — skipping download/extract."
+	echo "    Delete it first to force a re-fetch."
+	TREE="$(cd "${TREE_NAME}" && pwd)"   # absolute path
 else
-	echo "    (install aria2c for faster multi-connection downloads; using wget -c)"
-	wget -c -O "${TAR_NAME}" "${URL}"
-fi
+	echo ">>> Fetching ${TAR_NAME} from Zenodo record ${RECORD} (resumable)"
+	if command -v aria2c >/dev/null 2>&1; then
+		aria2c -x8 -s8 -c -o "${TAR_NAME}" "${URL}"
+	else
+		echo "    (install aria2c for faster multi-connection downloads; using wget -c)"
+		wget -c -O "${TAR_NAME}" "${URL}"
+	fi
 
-if [[ "${WANT_SHA}" != "TBD" ]]; then
-	echo ">>> Verifying bundle sha256"
-	echo "${WANT_SHA}  ${TAR_NAME}" | sha256sum -c - || {
-		echo "ERROR: checksum mismatch. Delete ${DEST}/${TAR_NAME} and re-run." >&2; exit 1; }
-else
-	echo "WARNING: manifest bundle_sha256 is TBD — skipping bundle verification." >&2
-fi
+	if [[ "${WANT_SHA}" != "TBD" ]]; then
+		echo ">>> Verifying bundle sha256"
+		echo "${WANT_SHA}  ${TAR_NAME}" | sha256sum -c - || {
+			echo "ERROR: checksum mismatch. Delete ${DEST}/${TAR_NAME} and re-run." >&2; exit 1; }
+	else
+		echo "WARNING: manifest bundle_sha256 is TBD — skipping bundle verification." >&2
+	fi
 
-echo ">>> Extracting"
-tar -xf "${TAR_NAME}"
-[[ ${KEEP_TAR} -eq 1 ]] || rm -f "${TAR_NAME}"
+	echo ">>> Extracting"
+	tar -xf "${TAR_NAME}"
+	[[ ${KEEP_TAR} -eq 1 ]] || rm -f "${TAR_NAME}"
 
-TREE="$(cd "${TREE_NAME}" && pwd)"   # absolute path
+	TREE="$(cd "${TREE_NAME}" && pwd)"   # absolute path
 
-if [[ -f "${TREE}/SHA256SUMS" ]]; then
-	echo ">>> Verifying extracted files against SHA256SUMS"
-	( cd "${TREE}" && sha256sum -c --quiet SHA256SUMS )
+	if [[ -f "${TREE}/SHA256SUMS" ]]; then
+		echo ">>> Verifying extracted files against SHA256SUMS"
+		( cd "${TREE}" && sha256sum -c --quiet SHA256SUMS )
+	fi
 fi
 
 # --- write ready-to-use map files with absolute paths ------------------------
@@ -89,6 +101,9 @@ for kind in ref tertiary somatic; do
 done
 
 # --- dbNSFP (license-gated, not in bundle) -----------------------------------
+# dbnsfp_file/dbnsfp_file_index are left BLANK (not a bogus filename) when no
+# --dbnsfp is given, so family.wdl can detect "not provided" and pass None into
+# the dbNSFP-dependent annotation steps instead of failing on a missing file.
 SOM="${DEST}/GRCh38.somatic_map.${VERp}.template.tsv"
 if [[ -n "${DBNSFP}" ]]; then
 	DBN_ABS="$(cd "$(dirname "${DBNSFP}")" && pwd)/$(basename "${DBNSFP}")"
@@ -97,12 +112,20 @@ if [[ -n "${DBNSFP}" ]]; then
 	sed -i -E "s|^(dbnsfp_file)\t.*|\1\t${DBN_ABS}|; s|^(dbnsfp_file_index)\t.*|\1\t${DBN_ABS}.tbi|" "${SOM}"
 	echo ">>> Patched dbNSFP path into ${SOM}"
 else
+	sed -i -E "s|^(dbnsfp_file)\t.*|\1\t|; s|^(dbnsfp_file_index)\t.*|\1\t|" "${SOM}"
 	cat >&2 <<EOF
 
->>> dbNSFP is license-gated and is NOT in the bundle.
-    Obtain dbNSFP $(m dbnsfp_ver) from $(m dbnsfp_download_page), build the
-    bgzip+tabix grch38 file, then re-run with:  --dbnsfp /path/to/dbNSFP_grch38.gz
-    Until then, the dbnsfp_file entries in ${SOM} are placeholders.
+################################################################################
+WARNING: dbNSFP was not provided — BCOR loss-of-function CANNOT be reported.
+################################################################################
+dbNSFP is license-gated and is NOT in the bundle, so somatic annotation will
+run WITHOUT the dbNSFP-derived scores (BayesDel/REVEL/CADD/AlphaMissense),
+including the BCOR loss-of-function assessment. The workflow will skip these
+steps rather than fail, but results will be incomplete.
+
+Obtain dbNSFP $(m dbnsfp_ver) from $(m dbnsfp_download_page) (GRCh38 BGZF
+files). To later add it without re-downloading the rest of the bundle:
+    ./scripts/fetch_resources.sh --dbnsfp /path/to/dbNSFP_grch38.gz
 EOF
 fi
 
