@@ -33,7 +33,7 @@ This fork uses git submodules for common tasks. To clone the repository with sub
 
 ```bash
 git clone --recurse-submodules \
-  https://github.com/czbiohub-sf/HiFi-human-WGS-editing-QC-WDL.git
+  git@github.com:czbiohub-sf/HiFi-human-WGS-editing-QC-WDL.git
 ```
 
 **For biohub-specific setup instructions** including conda environment setup, reference data download, and running the pipeline, see [docs/biohub-setup.md](docs/biohub-setup.md).
