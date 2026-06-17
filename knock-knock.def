@@ -63,8 +63,9 @@ From: debian:bookworm-slim
         "tqdm>=4.31.1" \
         "viennarna>=2.6.4"
 
-    # Install knock-knock from the upstream GitHub repo
-    pip install git+https://github.com/jeffhussmann/knock-knock.git
+    # HEAD past this point (starting at dabf130, "uses new functionality from hits")
+    # calls hits.sam.perfectly_matching_AlignedSegment(), not in pip
+    pip install git+https://github.com/jeffhussmann/knock-knock.git@1973d71
 
     # Clean up to reduce image size
     micromamba clean -a -y
