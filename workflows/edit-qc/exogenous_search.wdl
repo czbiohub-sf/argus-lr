@@ -3,16 +3,25 @@ version 1.1
 import "../wdl-common/wdl/structs.wdl"
 
 # ─────────────────────────────────────────────────────────────────────────────
-# Exogenous sequence search — v1, insertionome substrate only (see
-# docs/exogenous-sequence-search.md §7a). The read path (§4), cross-sample
-# comparison (task 5, §4.2), and assembly confirmation (task 6, §7a.6) are v2/v3
-# and are NOT implemented here. This file is purely additive: it does not
-# import or modify crispr_edit_qc.wdl or family.wdl.
+# Exogenous sequence search.
+#
+# Two search paths, both emitting the same site schema with an `evidence_source`
+# column:
+#   - insertionome: blastn of the union query set against the sequence-resolved
+#     insertions already present in the phased SV + small-variant VCFs. Runs after
+#     the downstream scatter.
+#   - reads: crispr_edit_qc recruits with the fused query (parts + union), realigns
+#     the recruited subset for genomic anchors, and partitions on-target reads away
+#     from everything else before classification.
+#
+# `shared_with_parent`, `n_samples_with_site`, and `asm_confirmed_hap` are always
+# emitted as NA: cross-sample comparison and assembly confirmation are not
+# implemented.
 # ─────────────────────────────────────────────────────────────────────────────
 
 task build_union_query_fasta {
   meta {
-    description: "Build the run-wide union exogenous query set (design parts harvested from expected_edit JSONs, per-sample user FASTAs, and a family-wide extra FASTA), deduplicated by sequence, split by length tier for engine routing (§2.6), and written with a query manifest"
+    description: "Build the run-wide union exogenous query set (design parts harvested from expected_edit JSONs, per-sample user FASTAs, and a family-wide extra FASTA), deduplicated by sequence, split by length tier for engine routing, and written with a query manifest"
   }
 
   parameter_meta {
@@ -22,8 +31,8 @@ task build_union_query_fasta {
     exogenous_sequences_owners: "Sample id owning each entry of exogenous_sequences_fastas, same length/order"
     exogenous_query_fasta: "Family-wide extra query FASTA (lab vector panel, mycoplasma, etc.); declared_for_samples = '*' (all samples)"
     include_homology_arms: "Include left_ha/right_ha as class=homology_arm queries (informational only; set false to drop entirely)"
-    min_query_bp: "Floor on query length (bp); design-derived queries (payload_components, homology arms, donor context) shorter than this are dropped with a warning and listed in query_skipped_tsv, since they are not independently searchable. User-supplied FASTAs are still hard-rejected below this length at staging time (§3.5)"
-    short_query_bp: "At or below this length (bp), a query is routed to the blastn-short engine (§2.6) instead of minimap2"
+    min_query_bp: "Floor on query length (bp); design-derived queries (payload_components, homology arms, donor context) shorter than this are dropped with a warning and listed in query_skipped_tsv, since they are not independently searchable. User-supplied FASTAs are still hard-rejected below this length at staging time"
+    short_query_bp: "At or below this length (bp), a query is routed to the blastn-short engine instead of minimap2"
   }
 
   input {
@@ -274,7 +283,7 @@ PYEOF
 
 task query_self_homology_long {
   meta {
-    description: "Map the >short_query_bp query set against the reference genome (asm10, high sensitivity) to find native genomic homology (paralogs, segmental duplications, part-genomic payload segments) for the informative-segment computation (§2.2)"
+    description: "Map the >short_query_bp query set against the reference genome (asm10, high sensitivity) to find native genomic homology (paralogs, segmental duplications, part-genomic payload segments) for the informative-segment computation"
   }
 
   parameter_meta {
@@ -325,7 +334,7 @@ task query_self_homology_long {
 
 task query_self_homology_short {
   meta {
-    description: "blastn-short the <=short_query_bp query set against the reference genome to count native occurrences (§2.6 max_native_loci rule, which substitutes for the informative-fraction rule at short lengths)"
+    description: "blastn-short the <=short_query_bp query set against the reference genome to count native occurrences (the max_native_loci rule, which substitutes for the informative-fraction rule at short lengths)"
   }
 
   parameter_meta {
@@ -510,7 +519,7 @@ for qid in all_qids:
         annotated_extra[qid] = (native_loci_count, informative_bp,
                                  round(informative_fraction, 4), low_discrimination)
     else:
-        # Short queries: occurrence-count rule substitutes for informative fraction (§2.6)
+        # Short queries: occurrence-count rule substitutes for informative fraction
         low_discrimination = native_loci_count > MAX_NATIVE_LOCI
         annotated_extra[qid] = (native_loci_count, qlen, 1.0, low_discrimination)
 
@@ -558,7 +567,7 @@ PYEOF
 
 task build_insertionome {
   meta {
-    description: "Build a per-sample 'insertionome' FASTA from every resolved insertion allele in the (pre-parent-filter) phased SV and small-variant VCFs (§7a.6 task V1). Skips symbolic/breakend ALTs and anything shorter than min_query_bp; both are counted in insertionome_stats.tsv so downstream can report substrate coverage rather than implying exhaustiveness."
+    description: "Build a per-sample 'insertionome' FASTA from every resolved insertion allele in the (pre-parent-filter) phased SV and small-variant VCFs. Skips symbolic/breakend ALTs and anything shorter than min_query_bp; both are counted in insertionome_stats.tsv so downstream can report what fraction of insertions were searchable rather than implying exhaustiveness."
   }
 
   parameter_meta {
@@ -708,7 +717,7 @@ PYEOF
 
 task search_insertionome_blastn {
   meta {
-    description: "blastn the union query set (long queries via standard blastn, short queries via blastn-short, §2.6) against a sample's insertionome FASTA (§7a.6 task V2, alignment half). Classification is split into a separate pb_wdl_base task because no container has both blastn and python+samtools (§4.1)."
+    description: "blastn the union query set (long queries via standard blastn, short queries via blastn-short) against a sample's insertionome FASTA. Classification is split into a separate pb_wdl_base task because no container has both blastn and python+samtools."
   }
 
   parameter_meta {
@@ -785,7 +794,7 @@ task search_insertionome_blastn {
 
 task search_insertionome_classify {
   meta {
-    description: "Classify insertionome blastn hits into exogenous-sequence sites: genotype/AD-based tiering (called/trace, §7a.3 + §7a.6), locus classing against on-target/off-target/native windows, and the §4.2 concern table. Emits the same exogenous_sites_tsv schema the read path (v2) will also emit, tagged substrate=insertionome."
+    description: "Classify insertionome blastn hits into exogenous-sequence sites: genotype/AD-based tiering (called/trace), locus classing against on-target/off-target/native windows, and the concern table. Emits the same exogenous_sites_tsv schema as anchor_and_classify, tagged evidence_source=insertionome."
   }
 
   parameter_meta {
@@ -793,6 +802,7 @@ task search_insertionome_classify {
     insertionome_fasta: "This sample's insertionome FASTA (for GT/GQ/AD/FILTER/SVTYPE header metadata)"
     query_manifest_annotated_tsv: "Annotated query manifest from merge_self_homology"
     query_native_loci_bed: "Native genomic loci per query from merge_self_homology (used for the native locus class)"
+    query_informative_bed: "Informative subintervals per query, in query coordinates, from merge_self_homology"
     expected_edit_jsons: "Every sample's expected_edit JSON in the run (already filtered), used to build the on-target window list"
     offtarget_bed: "This sample's GuideScan2-predicted off-target BED, if available"
     ensembl_gff: "Ensembl GFF3 for gene/biotype annotation of genomic_other sites; optional. When omitted, gene/gene_biotype are reported as NA."
@@ -800,7 +810,8 @@ task search_insertionome_classify {
     offtarget_window_bp: "A hit within this many bp of an offtarget_bed interval is locus_class=predicted_offtarget"
     min_supporting_reads: "Minimum alt AD for a non-0/0 genotype to be tiered 'called' rather than 'trace'"
     min_hit_bp: "Minimum alignment length (bp) for a long-tier (engine=minimap2) hit to be retained"
-    short_max_mismatch: "Maximum absolute mismatch count for a short-tier (engine=blastn_short) hit to be retained (§2.6)"
+    min_informative_bp: "Minimum overlap (bp) between a long-tier hit's query span and that query's informative subintervals. Without this a part-genomic payload (humanized cDNA, EF1a promoter) matching an unrelated resolved insertion is called at that locus; the insertion record's POS being non-native does not make the matched sequence non-native."
+    short_max_mismatch: "Maximum absolute mismatch count for a short-tier (engine=blastn_short) hit to be retained"
   }
 
   input {
@@ -808,6 +819,7 @@ task search_insertionome_classify {
     File insertionome_fasta
     File query_manifest_annotated_tsv
     File query_native_loci_bed
+    File query_informative_bed
     Array[File] expected_edit_jsons = []
     File? offtarget_bed
     File? ensembl_gff
@@ -816,6 +828,7 @@ task search_insertionome_classify {
     Int offtarget_window_bp = 1000
     Int min_supporting_reads = 2
     Int min_hit_bp = 150
+    Int min_informative_bp = 100
     Int short_max_mismatch = 2
     RuntimeAttributes runtime_attributes
   }
@@ -837,6 +850,7 @@ ON_TARGET_WINDOW_BP = ~{on_target_window_bp}
 OFFTARGET_WINDOW_BP = ~{offtarget_window_bp}
 MIN_SUPPORTING_READS = ~{min_supporting_reads}
 MIN_HIT_BP = ~{min_hit_bp}
+MIN_INFORMATIVE_BP = ~{min_informative_bp}
 SHORT_MAX_MISMATCH = ~{short_max_mismatch}
 NATIVE_SLOP_BP = 100
 
@@ -879,6 +893,7 @@ with open("~{query_manifest_annotated_tsv}") as fh:
             'name': f[hidx['name']], 'class': f[hidx['class']], 'concern': f[hidx['concern']],
             'declared_for_samples': f[hidx['declared_for_samples']],
             'informative_bp': f[hidx['informative_bp']],
+            'low_discrimination': f[hidx['low_discrimination']].strip().lower() == 'true',
         }
 
 # ── 3. Native loci per query ───────────────────────────────────────────────────
@@ -896,6 +911,24 @@ def is_native(qid, chrom, pos):
         if c == chrom and (s - NATIVE_SLOP_BP) <= pos <= (e + NATIVE_SLOP_BP):
             return True
     return False
+
+# Informative subintervals, in query coordinates. is_native tests where the insertion
+# record sits, not whether the matched query sequence is genome-derived, so the
+# informative-overlap rule is what keeps a part-genomic payload from being called at
+# an unrelated resolved insertion.
+informative = defaultdict(list)
+with open("~{query_informative_bed}") as fh:
+    fh.readline()
+    for ln in fh:
+        if not ln.strip():
+            continue
+        qid, s, e = ln.rstrip('\n').split('\t')
+        informative[qid].append((int(s), int(e)))
+
+def informative_overlap(qid, qstart, qend):
+    """bp of a hit's query span that falls in that query's informative subintervals."""
+    lo, hi = min(qstart, qend), max(qstart, qend)
+    return sum(max(0, min(hi, e) - max(lo, s)) for s, e in informative.get(qid, []))
 
 # ── 4. On-target windows from every sample's expected_edit JSON in the run ───
 import json
@@ -1007,6 +1040,8 @@ with open("~{insertionome_hits_tsv}") as fh:
         else:
             if alnlen < MIN_HIT_BP:
                 continue
+            if informative_overlap(qid, qstart, qend) < MIN_INFORMATIVE_BP:
+                continue
 
         hit = {
             'query_id': qid, 'record_id': record_id, 'qstart': qstart, 'qend': qend,
@@ -1085,6 +1120,10 @@ for (qid, record_id), hit in sorted(best_hit.items()):
         base_concern = q['concern'] or 'high'
         concern = base_concern if (tier == 'called' and locus_class != 'on_target') else 'informational'
 
+    low_discrimination = q['low_discrimination']
+    if low_discrimination and concern != 'suppressed':
+        concern = 'informational'
+
     declared = q['declared_for_samples']
     declared_set = set(declared.split(',')) if declared else set()
     expected_for_sample = declared == '*' or SAMPLE_ID in declared_set
@@ -1098,12 +1137,15 @@ for (qid, record_id), hit in sorted(best_hit.items()):
     supporting_fraction = (round(ad_alt / local_depth, 4)
                             if isinstance(local_depth, int) and local_depth > 0 else 'NA')
 
+    notes = []
     if tier == 'trace' and is_hom_ref:
-        notes = "trace: GT=0/0 with AD_alt>0 — contamination/index-hopping signal (§7a.3), not filtered"
+        notes.append("trace: GT=0/0 with AD_alt>0 — contamination/index-hopping signal, not filtered")
     elif tier == 'trace':
-        notes = "trace: alt AD below min_supporting_reads"
-    else:
-        notes = ""
+        notes.append("trace: alt AD below min_supporting_reads")
+    if low_discrimination:
+        notes.append("demoted to informational: query is low_discrimination "
+                     "(largely genome-derived), so a call here is not evidence of integration")
+    notes = '; '.join(notes)
 
     site_ctr += 1
     site_id = f"{SAMPLE_ID}_{site_ctr:04d}"
@@ -1121,7 +1163,7 @@ for (qid, record_id), hit in sorted(best_hit.items()):
         'foreign_payload': foreign_payload,
         'shared_with_parent': 'NA', 'parent_supporting_reads': 'NA', 'parent_depth': 'NA',
         'n_samples_with_site': 'NA', 'asm_confirmed_hap': 'NA', 'notes': notes,
-        'substrate': 'insertionome', 'record_id_source': rec['caller'],
+        'evidence_source': 'insertionome', 'record_id_source': rec['caller'],
     })
 
 # The same physical insertion can be called in both the SV and the small-variant VCF
@@ -1157,7 +1199,7 @@ SITE_COLS = [
     'informative_bp', 'identity_mean',
     'expected_for_sample', 'declared_for_samples', 'foreign_payload',
     'shared_with_parent', 'parent_supporting_reads', 'parent_depth', 'n_samples_with_site',
-    'asm_confirmed_hap', 'notes', 'substrate', 'vcf_sources',
+    'asm_confirmed_hap', 'notes', 'evidence_source', 'vcf_sources',
 ]
 
 with open("~{sample_id}_exogenous_sites.tsv", 'w') as f:
@@ -1221,9 +1263,791 @@ PYEOF
   }
 }
 
+task build_fused_recruit_fasta {
+  meta {
+    description: "Concatenate this sample's parts query FASTA with the run-wide union query FASTA into the single query minimap2 recruits with. Deduplicated by record name, parts records winning, so create_parts_query_fasta's names (incl. HDR_template / WT_template) survive untouched."
+  }
+
+  parameter_meta {
+    parts_query_fasta: "This sample's create_parts_query_fasta output; absent for samples with no expected_edit"
+    union_query_fasta: "Run-wide union exogenous query FASTA from build_union_query_fasta"
+  }
+
+  input {
+    File? parts_query_fasta
+    File union_query_fasta
+    String sample_id
+    RuntimeAttributes runtime_attributes
+  }
+
+  command <<<
+    set -euo pipefail
+
+    python3 <<'PYEOF'
+import sys
+
+parts_path = "~{if defined(parts_query_fasta) then parts_query_fasta else ''}"
+union_path = "~{union_query_fasta}"
+
+def read_fasta(path):
+    name, buf = None, []
+    with open(path) as fh:
+        for ln in fh:
+            ln = ln.rstrip('\n')
+            if ln.startswith('>'):
+                if name is not None:
+                    yield name, ''.join(buf)
+                name, buf = ln[1:].split()[0], []
+            else:
+                buf.append(ln)
+    if name is not None:
+        yield name, ''.join(buf)
+
+seen = {}
+order = []
+# Legacy parts first: on a name collision the on-target chain's record must win,
+# because blastn_pass1 and everything after it key on these exact names.
+for path in [p for p in (parts_path, union_path) if p]:
+    for name, seq in read_fasta(path):
+        if name in seen:
+            continue
+        seen[name] = seq
+        order.append(name)
+
+with open("~{sample_id}_fused_recruit_query.fasta", 'w') as out:
+    for name in order:
+        out.write(f">{name}\n{seen[name]}\n")
+
+print(f"[build_fused_recruit_fasta] ~{sample_id}: {len(order)} query records", file=sys.stderr)
+PYEOF
+  >>>
+
+  output {
+    File fused_recruit_fasta = "~{sample_id}_fused_recruit_query.fasta"
+  }
+
+  runtime {
+    docker: "~{runtime_attributes.container_registry}/pb_wdl_base@sha256:4b889a1f21a6a7fecf18820613cf610103966a93218de772caba126ab70a8e87"
+    cpu: 1
+    memory: "4 GiB"
+    disk: "10 GB"
+    preemptible: runtime_attributes.preemptible_tries
+    maxRetries: runtime_attributes.max_retries
+    awsBatchRetryAttempts: runtime_attributes.max_retries  # !UnknownRuntimeKey
+    zones: runtime_attributes.zones
+  }
+}
+
+task realign_recruited_reads {
+  meta {
+    description: "Realign the recruited read subset to the reference with minimap2 -x map-hifi to get each read's genomic anchor. Emits raw primary-alignment fields; CIGAR is decomposed downstream in anchor_and_classify, since this container has neither samtools nor python."
+  }
+
+  parameter_meta {
+    recruited_reads_fasta: "Reads recruited by minimap2_align_reads (extract_reads output)"
+    ref_fasta: "Reference genome FASTA"
+    ref_fasta_index: "Reference genome FASTA index (.fai)"
+  }
+
+  input {
+    File recruited_reads_fasta
+    File ref_fasta
+    File ref_fasta_index
+    String sample_id
+    Int threads = 8
+    Int mem_gb = 32
+    RuntimeAttributes runtime_attributes
+  }
+
+  Int disk_size = ceil(size(ref_fasta, "GB") * 2 + size(recruited_reads_fasta, "GB") * 4) + 20
+
+  command <<<
+    set -euxo pipefail
+
+    # Primary alignments only (exclude 0x100 secondary and 0x800 supplementary via the
+    # flag test below); unmapped reads are kept with chrom "*" so the classifier can
+    # still call them locus_class=unplaced rather than silently dropping them.
+    minimap2 -a -x map-hifi -t ~{threads} ~{ref_fasta} ~{recruited_reads_fasta} \
+      | grep -v "^@" \
+      | awk -F'\t' 'BEGIN{OFS="\t"; print "read_name","flag","chrom","pos","mapq","cigar"}
+                    { f=$2;
+                      secondary     = int(f/256)  % 2;
+                      supplementary = int(f/2048) % 2;
+                      if (secondary == 0 && supplementary == 0) print $1,f,$3,$4,$5,$6 }' \
+      > ~{sample_id}_read_anchors_raw.tsv
+
+    echo "Primary alignments: $(( $(wc -l < ~{sample_id}_read_anchors_raw.tsv) - 1 ))"
+  >>>
+
+  output {
+    File read_anchors_raw_tsv = "~{sample_id}_read_anchors_raw.tsv"
+  }
+
+  runtime {
+    docker: "quay.io/biocontainers/minimap2@sha256:fdc9ef8bfbd31bab59a61b2e90dd226647deed971556175a4cd004f0bcdc7608"
+    cpu: threads
+    memory: "~{mem_gb} GB"
+    disk: disk_size + " GB"
+    preemptible: runtime_attributes.preemptible_tries
+    maxRetries: runtime_attributes.max_retries
+    awsBatchRetryAttempts: runtime_attributes.max_retries  # !UnknownRuntimeKey
+    zones: runtime_attributes.zones
+  }
+}
+
+task anchor_and_classify {
+  meta {
+    description: "Join exogenous query hits on the recruited reads to those reads' genomic anchors, partition the recruited set into on-target reads (which continue into the existing normalize_read_orientation chain) and everything else, then cluster the remainder into integration sites and classify them. Emits the same site schema as search_insertionome_classify, tagged evidence_source=reads. Depth- and haplotype-derived columns are left NA here and filled in later, where the haplotagged BAM and mosdepth bins exist."
+  }
+
+  parameter_meta {
+    exogenous_hits_tsv: "blastn_remap_parts output for the union query FASTA against the recruited reads (15-column tabular)"
+    read_anchors_raw_tsv: "Primary-alignment fields from realign_recruited_reads"
+    recruited_reads_fasta: "The recruited read subset, used to write the on-target partition"
+    query_manifest_annotated_tsv: "Annotated query manifest from merge_self_homology"
+    query_native_loci_bed: "Native genomic loci per query from merge_self_homology"
+    query_informative_bed: "Informative subintervals per query, in query coordinates, from merge_self_homology"
+    expected_edit_jsons: "Every expected_edit JSON in the run, used to classify a site's locus as on_target"
+    own_edit_json: "This sample's own expected_edit JSON, if it has one. Only its targets partition reads into the on-target set: a read carrying another clone's payload at that clone's locus must reach exogenous classification, since that is the cross-contamination / label-swap signal. Absent for parentals, whose on-target partition is therefore empty."
+    offtarget_bed: "This sample's GuideScan2-predicted off-target BED, if available"
+    ensembl_gff: "Ensembl GFF3 for gene/biotype annotation; when omitted gene/gene_biotype are NA"
+    on_target_window_bp: "Window (bp) around a target within which an anchor is on_target, both for locus classing and for the read partition"
+    offtarget_window_bp: "An anchor within this many bp of an offtarget_bed interval is locus_class=predicted_offtarget"
+    site_merge_bp: "Anchored reads whose breakpoints fall within this distance are merged into one site"
+    min_supporting_reads: "Minimum supporting reads for a site to be tiered 'called' rather than 'trace'"
+    min_hit_bp: "Minimum alignment length (bp) for a hit to be retained"
+    min_informative_bp: "Minimum overlap (bp) between a hit's query span and that query's informative subintervals"
+    min_junction_ins_bp: "An insertion this long or longer inside a read's own alignment is taken as the junction position, instead of the clipped anchor end. Without this, a cassette carried entirely within one alignment (no soft clip) puts the breakpoint at the alignment end, kilobases away and varying per read, which fragments one integration into single-read clusters."
+    anchor_min_mapq: "Anchors below this MAPQ are treated as unplaced rather than trusted for locus classing"
+    min_anchor_bp: "Minimum contiguous genomic sequence (aligned read bp) a read must carry for its anchor to localize an integration. A read whose genomic portion is shorter than this cannot place the exogenous material it carries, whatever its MAPQ, so it is treated as unplaced."
+  }
+
+  input {
+    File exogenous_hits_tsv
+    File read_anchors_raw_tsv
+    File recruited_reads_fasta
+    File query_manifest_annotated_tsv
+    File query_native_loci_bed
+    File query_informative_bed
+    Array[File] expected_edit_jsons = []
+    File? own_edit_json
+    File? offtarget_bed
+    File? ensembl_gff
+    String sample_id
+    Int on_target_window_bp = 10000
+    Int offtarget_window_bp = 1000
+    Int site_merge_bp = 100
+    Int min_supporting_reads = 2
+    Int min_hit_bp = 150
+    Int min_informative_bp = 100
+    Int min_junction_ins_bp = 50
+    Int anchor_min_mapq = 20
+    Int min_anchor_bp = 500
+    RuntimeAttributes runtime_attributes
+  }
+
+  Int disk_size = ceil(size(ensembl_gff, "GB") + size(recruited_reads_fasta, "GB") * 3) + 20
+
+  command <<<
+    set -euo pipefail
+
+    python3 <<'PYEOF'
+import bisect
+import gzip
+import json
+import re
+import sys
+from collections import defaultdict
+
+SAMPLE_ID = "~{sample_id}"
+ON_TARGET_WINDOW_BP = ~{on_target_window_bp}
+OFFTARGET_WINDOW_BP = ~{offtarget_window_bp}
+SITE_MERGE_BP = ~{site_merge_bp}
+MIN_SUPPORTING_READS = ~{min_supporting_reads}
+MIN_HIT_BP = ~{min_hit_bp}
+MIN_INFORMATIVE_BP = ~{min_informative_bp}
+MIN_JUNCTION_INS_BP = ~{min_junction_ins_bp}
+ANCHOR_MIN_MAPQ = ~{anchor_min_mapq}
+MIN_ANCHOR_BP = ~{min_anchor_bp}
+NATIVE_SLOP_BP = 100
+
+edit_json_paths = [p for p in """~{sep="\n" expected_edit_jsons}""".splitlines() if p.strip()]
+own_edit_json_path = "~{if defined(own_edit_json) then own_edit_json else ''}"
+offtarget_bed_path = "~{if defined(offtarget_bed) then offtarget_bed else ''}"
+ensembl_gff_path = "~{if defined(ensembl_gff) then ensembl_gff else ''}"
+
+# ── 1. Anchors: decompose the CIGAR into reference span and clip structure ────
+CIGAR_RE = re.compile(r'(\d+)([MIDNSHP=X])')
+
+def parse_cigar(cigar):
+    """Decompose a CIGAR.
+
+    Returns (ref_span, left_clip, right_clip, aligned_query_bp, ins_bp,
+    max_ins_bp, max_ins_ref_offset), where max_ins_* describe the single largest
+    I operation: its length and its offset from the alignment start along the
+    reference. minimap2 emits a read-internal cassette as one alignment carrying a
+    large I rather than as a clipped pair, so that offset is the only place the
+    junction can be read from.
+    """
+    ops = CIGAR_RE.findall(cigar) if cigar and cigar != '*' else []
+    ref_span = sum(int(n) for n, op in ops if op in 'MDN=X')
+    aligned_q = sum(int(n) for n, op in ops if op in 'MI=X')
+    ins_bp = sum(int(n) for n, op in ops if op == 'I')
+    max_ins_bp = 0
+    max_ins_ref_offset = 0
+    ref_offset = 0
+    for n, op in ops:
+        n = int(n)
+        if op == 'I':
+            if n > max_ins_bp:
+                max_ins_bp = n
+                max_ins_ref_offset = ref_offset
+        elif op in 'MDN=X':
+            ref_offset += n
+    lead = [(int(n), op) for n, op in ops[:1]]
+    tail = [(int(n), op) for n, op in ops[-1:]]
+    left_clip = lead[0][0] if lead and lead[0][1] in 'SH' else 0
+    right_clip = tail[0][0] if tail and tail[0][1] in 'SH' else 0
+    return (ref_span, left_clip, right_clip, aligned_q, ins_bp,
+            max_ins_bp, max_ins_ref_offset)
+
+anchors = {}
+with open("~{read_anchors_raw_tsv}") as fh:
+    fh.readline()
+    for ln in fh:
+        if not ln.strip():
+            continue
+        f = ln.rstrip('\n').split('\t')
+        if len(f) < 6:
+            continue
+        read_name, flag, chrom, pos, mapq, cigar = f[0], int(f[1]), f[2], int(f[3]), int(f[4]), f[5]
+        # A read appears at most once here (primary alignments only); if minimap2
+        # emitted no primary line for it the read is simply absent and is treated
+        # as unplaced below.
+        (ref_span, lclip, rclip, aligned_q, ins_bp,
+         max_ins_bp, max_ins_ref_offset) = parse_cigar(cigar)
+        mapped = chrom != '*' and (flag % 8) // 4 == 0
+        anchors[read_name] = {
+            'chrom': chrom if mapped else '*',
+            'start': pos if mapped else 0,
+            'end': (pos + ref_span - 1) if mapped else 0,
+            'strand': '-' if (flag // 16) % 2 == 1 else '+',
+            'mapq': mapq if mapped else 0,
+            'anchor_bp': aligned_q,
+            'left_clip': lclip,
+            'right_clip': rclip,
+            'ins_bp': ins_bp,
+            'max_ins_bp': max_ins_bp,
+            'max_ins_pos': (pos + max_ins_ref_offset) if mapped else 0,
+            'mapped': mapped,
+        }
+
+def anchor_is_trusted(a):
+    """An anchor localizes the exogenous material only with enough genomic sequence
+    behind it. MAPQ alone is not enough: a 40 bp genomic tail can map uniquely and
+    still not distinguish this locus from the read being a chimera."""
+    return (a is not None and a['mapped'] and a['mapq'] >= ANCHOR_MIN_MAPQ
+            and (a['anchor_bp'] - a['ins_bp']) >= MIN_ANCHOR_BP)
+
+# ── 2. Query manifest, native loci, informative intervals ────────────────────
+manifest = {}
+with open("~{query_manifest_annotated_tsv}") as fh:
+    header = fh.readline().rstrip('\n').split('\t')
+    hidx = {c: i for i, c in enumerate(header)}
+    for ln in fh:
+        if not ln.strip():
+            continue
+        f = ln.rstrip('\n').split('\t')
+        manifest[f[hidx['query_id']]] = {
+            'name': f[hidx['name']], 'class': f[hidx['class']], 'concern': f[hidx['concern']],
+            'engine': f[hidx['engine']],
+            'declared_for_samples': f[hidx['declared_for_samples']],
+            'informative_bp': f[hidx['informative_bp']],
+            'low_discrimination': f[hidx['low_discrimination']].strip().lower() == 'true',
+        }
+
+native_loci = defaultdict(list)
+with open("~{query_native_loci_bed}") as fh:
+    fh.readline()
+    for ln in fh:
+        if not ln.strip():
+            continue
+        qid, chrom, s, e, _ident = ln.rstrip('\n').split('\t')
+        native_loci[qid].append((chrom, int(s), int(e)))
+
+def is_native(qid, chrom, start, end):
+    """True when the read's anchor span overlaps a native locus of this query."""
+    for c, s, e in native_loci.get(qid, []):
+        if c == chrom and start <= (e + NATIVE_SLOP_BP) and end >= (s - NATIVE_SLOP_BP):
+            return True
+    return False
+
+informative = defaultdict(list)
+with open("~{query_informative_bed}") as fh:
+    fh.readline()
+    for ln in fh:
+        if not ln.strip():
+            continue
+        qid, s, e = ln.rstrip('\n').split('\t')
+        informative[qid].append((int(s), int(e)))
+
+def informative_overlap(qid, qstart, qend):
+    """bp of a hit's query span that falls in that query's informative subintervals."""
+    lo, hi = min(qstart, qend), max(qstart, qend)
+    return sum(max(0, min(hi, e) - max(lo, s)) for s, e in informative.get(qid, []))
+
+# ── 3. On-target windows and predicted off-target intervals ──────────────────
+# Two window lists:
+#   - every target in the run, for locus classing, so a site is labelled on_target
+#     whichever clone's locus it sits at;
+#   - this sample's own targets, for the read partition. A read anchored at another
+#     clone's target locus is not this sample's on-target material, and routing it
+#     into the on-target chain would erase the cross-contamination / label-swap
+#     signal the search exists to find.
+def read_target_windows(paths):
+    windows = []
+    for path in paths:
+        with open(path) as fh:
+            data = json.load(fh)
+        for edit in data.get('edits', []):
+            t = edit.get('target', {})
+            chrom = t.get('chr')
+            if not chrom:
+                continue
+            lo = max(1, int(t.get('start', 0)) - ON_TARGET_WINDOW_BP)
+            hi = int(t.get('end', 0)) + ON_TARGET_WINDOW_BP
+            windows.append((chrom, lo, hi, t.get('symbol', '')))
+    return windows
+
+on_target_windows = read_target_windows(edit_json_paths)
+own_target_windows = read_target_windows([own_edit_json_path] if own_edit_json_path else [])
+
+def window_hit(windows, chrom, start, end):
+    for c, lo, hi, symbol in windows:
+        if c == chrom and start <= hi and end >= lo:
+            return symbol
+    return None
+
+def on_target_hit(chrom, start, end):
+    return window_hit(on_target_windows, chrom, start, end)
+
+def own_target_hit(chrom, start, end):
+    return window_hit(own_target_windows, chrom, start, end)
+
+offtarget_intervals = defaultdict(list)
+if offtarget_bed_path:
+    with open(offtarget_bed_path) as fh:
+        for ln in fh:
+            if not ln.strip() or ln.startswith('#'):
+                continue
+            f = ln.rstrip('\n').split('\t')
+            if len(f) < 3:
+                continue
+            offtarget_intervals[f[0]].append((int(f[1]), int(f[2])))
+
+def offtarget_hit(chrom, start, end):
+    """True when the read's anchor span overlaps a predicted off-target interval.
+
+    Span-based rather than junction-based: a read carrying an integration at a
+    predicted off-target site can have its clipped junction thousands of bases from
+    the cut, depending on which side the reference-matching portion falls.
+    """
+    for s, e in offtarget_intervals.get(chrom, []):
+        if start <= (e + OFFTARGET_WINDOW_BP) and end >= (s - OFFTARGET_WINDOW_BP):
+            return True
+    return False
+
+# ── 4. Optional gene annotation (whole-gene span overlap; exon level not computed) ──
+genes_by_chrom = defaultdict(list)
+if ensembl_gff_path:
+    with open(ensembl_gff_path, 'rb') as fh:
+        is_gzipped = fh.read(2) == b'\x1f\x8b'
+    opener = gzip.open if is_gzipped else open
+    with opener(ensembl_gff_path, 'rt') as fh:
+        for ln in fh:
+            if not ln.strip() or ln.startswith('#'):
+                continue
+            f = ln.rstrip('\n').split('\t')
+            if len(f) < 9 or f[2] != 'gene':
+                continue
+            name_m = re.search(r'(?:gene_name|Name)=([^;]+)', f[8])
+            biotype_m = re.search(r'(?:gene_biotype|biotype)=([^;]+)', f[8])
+            genes_by_chrom[f[0]].append((int(f[3]), int(f[4]),
+                                         name_m.group(1) if name_m else '.',
+                                         biotype_m.group(1) if biotype_m else '.'))
+    for chrom in genes_by_chrom:
+        genes_by_chrom[chrom].sort()
+
+gene_starts_by_chrom = {c: [g[0] for g in genes] for c, genes in genes_by_chrom.items()}
+
+def gene_lookup(chrom, pos):
+    genes = genes_by_chrom.get(chrom)
+    if not genes:
+        return '.', '.'
+    i = bisect.bisect_right(gene_starts_by_chrom[chrom], pos) - 1
+    for j in range(i, max(-1, i - 20), -1):
+        if j < 0:
+            break
+        s, e, name, biotype = genes[j]
+        if s <= pos <= e:
+            return name, biotype
+    return '.', '.'
+
+# ── 5. Hits: blastn_remap_parts 15-column tabular, query vs recruited reads ──
+# qseqid qlen qstart qend sseqid slen sstart send nident mismatch gapopen gaps length sstrand bitscore
+hits_by_read_query = defaultdict(list)
+n_hits_total = n_hits_kept = 0
+
+with open("~{exogenous_hits_tsv}") as fh:
+    for ln in fh:
+        if not ln.strip():
+            continue
+        f = ln.rstrip('\n').split('\t')
+        if len(f) < 15:
+            continue
+        n_hits_total += 1
+        qid, qlen, qstart, qend = f[0], int(f[1]), int(f[2]), int(f[3])
+        read_name = f[4]
+        sstart, send = int(f[6]), int(f[7])
+        nident, mismatch, gapopen = int(f[8]), int(f[9]), int(f[10])
+        alnlen, sstrand, bitscore = int(f[12]), f[13], float(f[14])
+
+        q = manifest.get(qid)
+        if q is None:
+            continue  # a design-part record from the fused query; the on-target chain owns it
+
+        # Only long queries reach this path: the recruitment and search FASTAs are the
+        # long tier alone, since blastn at word_size 32 cannot seed a sub-150bp query
+        # and minimap2 cannot recruit one. Short queries are covered by the
+        # insertionome path only.
+        if alnlen < MIN_HIT_BP:
+            continue
+        if informative_overlap(qid, qstart, qend) < MIN_INFORMATIVE_BP:
+            continue
+
+        n_hits_kept += 1
+        hits_by_read_query[(read_name, qid)].append({
+            'qstart': qstart, 'qend': qend, 'sstart': sstart, 'send': send,
+            'alnlen': alnlen, 'pident': round(100.0 * nident / alnlen, 2) if alnlen else 0.0,
+            'mismatch': mismatch, 'gapopen': gapopen, 'sstrand': sstrand,
+            'bitscore': bitscore, 'engine': q['engine'],
+        })
+
+# ── 6. Partition the recruited set ────────────────────────────────────────────
+# A read is on-target if its own genomic anchor lands in a window around one of THIS
+# sample's targets. Reads with no trusted anchor stay out of the on-target partition:
+# they cannot be shown to come from the target locus, so folding them in would absorb
+# off-target integrations into the on-target categories.
+# With no own_edit_json the partition is empty and every recruited read is classified
+# as exogenous, which is the right answer for a parental sample.
+recruited_read_names = []
+with open("~{recruited_reads_fasta}") as fh:
+    for ln in fh:
+        if ln.startswith('>'):
+            recruited_read_names.append(ln[1:].split()[0])
+
+on_target_reads = set()
+for read_name in recruited_read_names:
+    a = anchors.get(read_name)
+    if anchor_is_trusted(a) and own_target_hit(a['chrom'], a['start'], a['end']) is not None:
+        on_target_reads.add(read_name)
+
+with open("~{sample_id}_on_target_read_names.txt", 'w') as f:
+    for read_name in recruited_read_names:
+        if read_name in on_target_reads:
+            f.write(read_name + '\n')
+
+def write_partition(path, keep):
+    kept = 0
+    with open("~{recruited_reads_fasta}") as fh, open(path, 'w') as out:
+        emit = False
+        for ln in fh:
+            if ln.startswith('>'):
+                emit = (ln[1:].split()[0] in keep)
+                kept += 1 if emit else 0
+            if emit:
+                out.write(ln)
+    return kept
+
+n_on_target = write_partition("~{sample_id}_on_target_reads.fasta", on_target_reads)
+
+# FASTQ twin of the partition, with synthetic Q40, for the consumers that want FASTQ
+# (matching what extract_reads emits for the unpartitioned set).
+with open("~{sample_id}_on_target_reads.fasta") as fh, \
+     gzip.open("~{sample_id}_on_target_reads.fastq.gz", 'wt') as out:
+    name, buf = None, []
+    for ln in fh:
+        ln = ln.rstrip('\n')
+        if ln.startswith('>'):
+            if name is not None:
+                seq = ''.join(buf)
+                out.write(f"@{name}\n{seq}\n+\n{'I' * len(seq)}\n")
+            name, buf = ln[1:], []
+        else:
+            buf.append(ln)
+    if name is not None:
+        seq = ''.join(buf)
+        out.write(f"@{name}\n{seq}\n+\n{'I' * len(seq)}\n")
+
+# ── 7. Cluster the non-on-target hits into sites ──────────────────────────────
+CLASS_CONCERN_DEFAULT = {'payload': 'high', 'payload_component': 'high', 'backbone': 'critical'}
+
+# (query_id, chrom) -> list of per-read observations, sorted by breakpoint
+obs_by_query_chrom = defaultdict(list)
+hit_rows = []
+
+for (read_name, qid), hits in hits_by_read_query.items():
+    a = anchors.get(read_name)
+    trusted = anchor_is_trusted(a)
+    if read_name in on_target_reads:
+        # Still recorded in the hits drill-down, but the on-target chain owns these reads.
+        for h in hits:
+            hit_rows.append((read_name, qid, 'on_target_partition', a, h))
+        continue
+
+    if trusted:
+        chrom = a['chrom']
+        # The junction is the boundary between reference sequence and the exogenous
+        # material on the same read. A cassette short enough to sit inside one
+        # alignment appears as a large I operation with no soft clip, so when that
+        # insertion dominates the clips its reference position is the junction;
+        # otherwise the material runs off one end of the read and the clipped anchor
+        # end is.
+        if (a['max_ins_bp'] >= MIN_JUNCTION_INS_BP
+                and a['max_ins_bp'] > a['left_clip']
+                and a['max_ins_bp'] > a['right_clip']):
+            breakpoint = a['max_ins_pos']
+        else:
+            breakpoint = a['end'] if a['right_clip'] >= a['left_clip'] else a['start']
+    else:
+        chrom = '*'
+        breakpoint = 0
+
+    best = max(hits, key=lambda h: h['bitscore'])
+    # Head-to-tail / head-to-head repeats of one query on one read: count hits whose
+    # spans along the READ do not overlap. Tandem copies share a query span and are
+    # distinguished only by where they sit on the read, so this cannot use qstart/qend.
+    spans = sorted((min(h['sstart'], h['send']), max(h['sstart'], h['send'])) for h in hits)
+    units, last_end = 0, -1
+    for s, e in spans:
+        if s > last_end:
+            units += 1
+            last_end = e
+        else:
+            last_end = max(last_end, e)
+
+    obs_by_query_chrom[(qid, chrom)].append({
+        'read_name': read_name, 'breakpoint': breakpoint, 'trusted': trusted,
+        'anchor': a, 'best': best, 'units': units, 'n_hits': len(hits),
+    })
+    for h in hits:
+        hit_rows.append((read_name, qid, 'exogenous', a, h))
+
+sites = []
+for (qid, chrom), obs in sorted(obs_by_query_chrom.items()):
+    obs.sort(key=lambda o: o['breakpoint'])
+    clusters = []
+    for o in obs:
+        if clusters and (o['breakpoint'] - clusters[-1][-1]['breakpoint']) <= SITE_MERGE_BP:
+            clusters[-1].append(o)
+        else:
+            clusters.append([o])
+
+    q = manifest[qid]
+    klass = q['class']
+
+    for cluster in clusters:
+        supporting = len(cluster)
+        trusted_anchor = any(o['trusted'] for o in cluster)
+        starts = [o['anchor']['start'] for o in cluster if o['trusted']]
+        ends = [o['anchor']['end'] for o in cluster if o['trusted']]
+        bp_positions = [o['breakpoint'] for o in cluster if o['trusted']]
+        site_start = min(starts) if starts else 0
+        site_end = max(ends) if ends else 0
+        junction = min(bp_positions) if bp_positions else 0
+
+        if not trusted_anchor:
+            locus_class = 'unplaced'
+        elif on_target_hit(chrom, site_start, site_end) is not None:
+            locus_class = 'on_target'
+        elif offtarget_hit(chrom, site_start, site_end):
+            locus_class = 'predicted_offtarget'
+        elif is_native(qid, chrom, site_start, site_end):
+            locus_class = 'native'
+        else:
+            locus_class = 'genomic_other'
+
+        tier = 'called' if supporting >= MIN_SUPPORTING_READS else 'trace'
+
+        gene, gene_biotype = ('.', '.')
+        if locus_class == 'genomic_other':
+            gene, gene_biotype = gene_lookup(chrom, junction)
+
+        if locus_class == 'native':
+            concern = 'suppressed'
+        elif klass == 'homology_arm':
+            concern = 'informational'
+        elif tier != 'called':
+            concern = 'informational'
+        elif klass == 'backbone':
+            concern = 'critical'
+        elif klass in ('payload', 'payload_component'):
+            if locus_class == 'predicted_offtarget':
+                concern = 'critical'
+            elif locus_class == 'genomic_other':
+                concern = 'high'
+            elif locus_class == 'unplaced':
+                concern = 'medium'
+            else:
+                concern = 'informational'
+        else:  # user
+            concern = (q['concern'] or 'high') if locus_class != 'on_target' else 'informational'
+
+        low_discrimination = q['low_discrimination']
+        if low_discrimination and concern != 'suppressed':
+            concern = 'informational'
+
+        declared = q['declared_for_samples']
+        declared_set = set(declared.split(',')) if declared else set()
+        expected_for_sample = declared == '*' or SAMPLE_ID in declared_set
+        foreign_payload = (klass in ('payload', 'payload_component', 'backbone', 'user')
+                           and not expected_for_sample and locus_class != 'native')
+
+        max_units = max(o['units'] for o in cluster)
+        identity_mean = round(sum(o['best']['pident'] for o in cluster) / supporting, 2)
+        strands = {o['anchor']['strand'] for o in cluster if o['trusted']}
+
+        notes = []
+        if locus_class == 'unplaced':
+            notes.append('no trusted genomic anchor: unanchored or episomal material, '
+                         'or a read whose genomic portion is below min_anchor_bp '
+                         'or anchored below anchor_min_mapq')
+        elif tier == 'trace':
+            notes.append('trace: supporting reads below min_supporting_reads')
+        if low_discrimination:
+            notes.append('demoted to informational: query is low_discrimination '
+                         '(largely genome-derived), so a call here is not evidence of integration')
+        notes = '; '.join(notes)
+
+        sites.append({
+            'sample_id': SAMPLE_ID, 'query_id': qid, 'query_name': q['name'],
+            'class': klass, 'concern': concern, 'tier': tier,
+            'locus_class': locus_class, 'chr': chrom, 'start': site_start, 'end': site_end,
+            'strand': strands.pop() if len(strands) == 1 else '.',
+            'gene': gene, 'gene_biotype': gene_biotype, 'exonic': 'NA',
+            'junction_genomic': f"{chrom}:{junction}" if trusted_anchor else 'NA',
+            'junction_query': f"{cluster[0]['best']['qstart']}-{cluster[0]['best']['qend']}",
+            'supporting_reads': supporting,
+            'local_depth': 'NA', 'supporting_fraction': 'NA', 'est_copies': 'NA',
+            'hp_distribution': 'NA',
+            'concatemer': 'true' if max_units > 1 else 'false',
+            'concatemer_units': max_units if max_units > 1 else 'NA',
+            'informative_bp': q['informative_bp'], 'identity_mean': identity_mean,
+            'expected_for_sample': expected_for_sample, 'declared_for_samples': declared,
+            'foreign_payload': foreign_payload,
+            'shared_with_parent': 'NA', 'parent_supporting_reads': 'NA', 'parent_depth': 'NA',
+            'n_samples_with_site': 'NA', 'asm_confirmed_hap': 'NA', 'notes': notes,
+            'evidence_source': 'reads', 'vcf_sources': 'NA',
+            'supporting_read_names': ','.join(o['read_name'] for o in cluster),
+        })
+
+sites.sort(key=lambda s: (s['chr'], s['start'], s['query_id']))
+for i, s in enumerate(sites, start=1):
+    s['site_id'] = f"{SAMPLE_ID}_r{i:04d}"
+
+SITE_COLS = [
+    'site_id', 'sample_id', 'query_id', 'query_name', 'class', 'concern', 'tier',
+    'locus_class', 'chr', 'start', 'end', 'strand', 'gene', 'gene_biotype', 'exonic',
+    'junction_genomic', 'junction_query', 'supporting_reads', 'local_depth', 'supporting_fraction',
+    'est_copies', 'hp_distribution', 'concatemer', 'concatemer_units',
+    'informative_bp', 'identity_mean',
+    'expected_for_sample', 'declared_for_samples', 'foreign_payload',
+    'shared_with_parent', 'parent_supporting_reads', 'parent_depth', 'n_samples_with_site',
+    'asm_confirmed_hap', 'notes', 'evidence_source', 'vcf_sources',
+]
+
+with open("~{sample_id}_exogenous_reads_sites.tsv", 'w') as f:
+    f.write('\t'.join(SITE_COLS) + '\n')
+    for s in sites:
+        f.write('\t'.join(str(s[c]) for c in SITE_COLS) + '\n')
+
+with open("~{sample_id}_exogenous_reads_sites.bed", 'w') as f:
+    for s in sites:
+        if s['chr'] == '*':
+            continue
+        f.write(f"{s['chr']}\t{max(0, s['start']-1)}\t{s['end']}\t{s['site_id']}\t{s['supporting_reads']}\t{s['strand']}\n")
+
+# Read names per site, so the supporting reads can be pulled for manual inspection.
+with open("~{sample_id}_exogenous_reads_site_members.tsv", 'w') as f:
+    f.write("site_id\tread_name\n")
+    for s in sites:
+        for read_name in s['supporting_read_names'].split(','):
+            if read_name:
+                f.write(f"{s['site_id']}\t{read_name}\n")
+
+with open("~{sample_id}_exogenous_reads_hits.tsv", 'w') as f:
+    f.write("sample_id\tread_name\tquery_id\tquery_name\tpartition\tanchor_chr\tanchor_start\t"
+            "anchor_end\tanchor_strand\tanchor_mapq\tleft_clip\tright_clip\tins_bp\tengine\t"
+            "pident\talnlen\tmismatch\tgapopen\tqstart\tqend\tsstart\tsend\tsstrand\tbitscore\n")
+    for read_name, qid, partition, a, h in hit_rows:
+        q = manifest[qid]
+        f.write('\t'.join(str(v) for v in [
+            SAMPLE_ID, read_name, qid, q['name'], partition,
+            a['chrom'] if a else 'NA', a['start'] if a else 'NA', a['end'] if a else 'NA',
+            a['strand'] if a else 'NA', a['mapq'] if a else 'NA',
+            a['left_clip'] if a else 'NA', a['right_clip'] if a else 'NA',
+            a['ins_bp'] if a else 'NA',
+            h['engine'], h['pident'], h['alnlen'], h['mismatch'], h['gapopen'],
+            h['qstart'], h['qend'], h['sstart'], h['send'], h['sstrand'], round(h['bitscore'], 1),
+        ]) + '\n')
+
+summary_counts = defaultdict(int)
+for s in sites:
+    summary_counts[(s['concern'], s['locus_class'], s['tier'])] += 1
+n_called = sum(1 for s in sites if s['tier'] == 'called')
+n_trace = sum(1 for s in sites if s['tier'] == 'trace')
+trace_rate = round(n_trace / (n_called + n_trace), 4) if (n_called + n_trace) else 0.0
+
+with open("~{sample_id}_exogenous_reads_summary.tsv", 'w') as f:
+    f.write("concern\tlocus_class\ttier\tcount\n")
+    for (concern, locus_class, tier), count in sorted(summary_counts.items()):
+        f.write(f"{concern}\t{locus_class}\t{tier}\t{count}\n")
+    f.write(f"__meta__\ttrace_rate\tcalled={n_called}_trace={n_trace}\t{trace_rate}\n")
+    f.write(f"__meta__\tpartition\trecruited={len(recruited_read_names)}_on_target={n_on_target}\t"
+            f"{len(recruited_read_names) - n_on_target}\n")
+
+print(f"[anchor_and_classify] {SAMPLE_ID}: {len(recruited_read_names)} recruited reads, "
+      f"{n_on_target} on-target, {n_hits_kept}/{n_hits_total} hits kept, {len(sites)} sites "
+      f"({n_called} called, {n_trace} trace)", file=sys.stderr)
+PYEOF
+  >>>
+
+  output {
+    File on_target_reads_fasta      = "~{sample_id}_on_target_reads.fasta"
+    File on_target_reads_fastq      = "~{sample_id}_on_target_reads.fastq.gz"
+    File on_target_read_names       = "~{sample_id}_on_target_read_names.txt"
+    File reads_sites_tsv            = "~{sample_id}_exogenous_reads_sites.tsv"
+    File reads_sites_bed            = "~{sample_id}_exogenous_reads_sites.bed"
+    File reads_site_members_tsv     = "~{sample_id}_exogenous_reads_site_members.tsv"
+    File reads_hits_tsv             = "~{sample_id}_exogenous_reads_hits.tsv"
+    File reads_summary_tsv          = "~{sample_id}_exogenous_reads_summary.tsv"
+  }
+
+  runtime {
+    docker: "~{runtime_attributes.container_registry}/pb_wdl_base@sha256:4b889a1f21a6a7fecf18820613cf610103966a93218de772caba126ab70a8e87"
+    cpu: 2
+    memory: "16 GiB"
+    disk: disk_size + " GB"
+    preemptible: runtime_attributes.preemptible_tries
+    maxRetries: runtime_attributes.max_retries
+    awsBatchRetryAttempts: runtime_attributes.max_retries  # !UnknownRuntimeKey
+    zones: runtime_attributes.zones
+  }
+}
+
 workflow exogenous_search {
   meta {
-    description: "Exogenous sequence search, v1 (insertionome substrate only, docs/exogenous-sequence-search.md §7a/§8). Builds the run-wide union query set once, then per sample builds an insertionome FASTA from the (pre-parent-filter) phased VCFs and blastn-searches it. Purely additive: does not call or modify crispr_edit_qc. The read path (v2) and cross-sample comparison (task 5) are not implemented here."
+    description: "Search the insertionome for exogenous sequence: per sample, build an insertionome FASTA from the (pre-parent-filter) phased SV and small-variant VCFs and blastn the run-wide union query set against it. Consumes the query set built by exogenous_query_build. Cross-sample comparison is not implemented."
   }
 
   parameter_meta {
@@ -1231,14 +2055,13 @@ workflow exogenous_search {
     phased_sv_vcf: "Per-sample phased SV VCF, pre-parent-filter, one per sample_ids entry"
     phased_small_variant_vcf: "Per-sample phased small-variant VCF, pre-parent-filter, one per sample_ids entry"
     offtarget_beds: "Per-sample GuideScan2 off-target BED, one per sample_ids entry; may be undefined per sample"
-    expected_edit_jsons: "expected_edit JSONs for every sample that has one (pre-filtered by the caller — do not include undefined entries)"
-    expected_edit_owners: "Sample id owning each entry of expected_edit_jsons, same length/order"
-    exogenous_sequences_fastas: "Sample.exogenous_sequences_fasta for every sample that supplied one (pre-filtered)"
-    exogenous_sequences_owners: "Sample id owning each entry of exogenous_sequences_fastas, same length/order"
-    exogenous_query_fasta: "Family-wide extra query FASTA (lab vector panel, mycoplasma, ...)"
+    expected_edit_jsons: "expected_edit JSONs for every sample that has one (pre-filtered by the caller — do not include undefined entries), used to build the on-target window list"
+    query_long_fasta: "Long-tier union query FASTA from exogenous_query_build"
+    query_short_fasta: "Short-tier union query FASTA from exogenous_query_build"
+    query_manifest_annotated_tsv: "Annotated query manifest from exogenous_query_build"
+    query_native_loci_bed: "Native genomic loci per query from exogenous_query_build"
+    query_informative_bed: "Informative subintervals per query from exogenous_query_build"
     ensembl_gff: "Optional Ensembl GFF3 for gene annotation of genomic_other sites"
-    ref_fasta: "Reference genome FASTA"
-    ref_fasta_index: "Reference genome FASTA index (.fai)"
   }
 
   input {
@@ -1248,68 +2071,23 @@ workflow exogenous_search {
     Array[File?] offtarget_beds = []
 
     Array[File] expected_edit_jsons = []
-    Array[String] expected_edit_owners = []
-    Array[File] exogenous_sequences_fastas = []
-    Array[String] exogenous_sequences_owners = []
-    File? exogenous_query_fasta
+    File query_long_fasta
+    File query_short_fasta
+    File query_manifest_annotated_tsv
+    File query_native_loci_bed
+    File query_informative_bed
     File? ensembl_gff
 
-    File ref_fasta
-    File ref_fasta_index
-
-    Boolean include_homology_arms = true
     Int   min_query_bp = 25
-    Int   short_query_bp = 150
     Int   short_max_mismatch = 2
-    Int   max_native_loci = 5
     Int   min_hit_bp = 150
-    Float min_identity = 0.90
     Int   min_informative_bp = 100
-    Float min_informative_fraction = 0.20
+    Float min_identity = 0.90
     Int   min_supporting_reads = 2
     Int   on_target_window_bp = 10000
     Int   offtarget_window_bp = 1000
 
     RuntimeAttributes runtime_attributes
-  }
-
-  call build_union_query_fasta {
-    input:
-      expected_edit_jsons = expected_edit_jsons,
-      expected_edit_owners = expected_edit_owners,
-      exogenous_sequences_fastas = exogenous_sequences_fastas,
-      exogenous_sequences_owners = exogenous_sequences_owners,
-      exogenous_query_fasta = exogenous_query_fasta,
-      include_homology_arms = include_homology_arms,
-      min_query_bp = min_query_bp,
-      short_query_bp = short_query_bp,
-      runtime_attributes = runtime_attributes,
-  }
-
-  call query_self_homology_long {
-    input:
-      query_long_fasta = build_union_query_fasta.query_long_fasta,
-      ref_fasta = ref_fasta,
-      ref_fasta_index = ref_fasta_index,
-      runtime_attributes = runtime_attributes,
-  }
-
-  call query_self_homology_short {
-    input:
-      query_short_fasta = build_union_query_fasta.query_short_fasta,
-      ref_fasta = ref_fasta,
-      runtime_attributes = runtime_attributes,
-  }
-
-  call merge_self_homology {
-    input:
-      query_manifest_tsv = build_union_query_fasta.query_manifest_tsv,
-      self_homology_long_paf = query_self_homology_long.self_homology_long_paf,
-      self_homology_short_tsv = query_self_homology_short.self_homology_short_tsv,
-      min_informative_bp = min_informative_bp,
-      min_informative_fraction = min_informative_fraction,
-      max_native_loci = max_native_loci,
-      runtime_attributes = runtime_attributes,
   }
 
   scatter (i in range(length(sample_ids))) {
@@ -1324,8 +2102,8 @@ workflow exogenous_search {
 
     call search_insertionome_blastn {
       input:
-        query_long_fasta = build_union_query_fasta.query_long_fasta,
-        query_short_fasta = build_union_query_fasta.query_short_fasta,
+        query_long_fasta = query_long_fasta,
+        query_short_fasta = query_short_fasta,
         insertionome_fasta = build_insertionome.insertionome_fasta,
         sample_id = sample_ids[i],
         min_identity = min_identity,
@@ -1336,8 +2114,9 @@ workflow exogenous_search {
       input:
         insertionome_hits_tsv = search_insertionome_blastn.insertionome_hits_tsv,
         insertionome_fasta = build_insertionome.insertionome_fasta,
-        query_manifest_annotated_tsv = merge_self_homology.query_manifest_annotated_tsv,
-        query_native_loci_bed = merge_self_homology.query_native_loci_bed,
+        query_manifest_annotated_tsv = query_manifest_annotated_tsv,
+        query_native_loci_bed = query_native_loci_bed,
+        query_informative_bed = query_informative_bed,
         expected_edit_jsons = expected_edit_jsons,
         offtarget_bed = if length(offtarget_beds) > i then offtarget_beds[i] else None,
         ensembl_gff = ensembl_gff,
@@ -1346,18 +2125,13 @@ workflow exogenous_search {
         offtarget_window_bp = offtarget_window_bp,
         min_supporting_reads = min_supporting_reads,
         min_hit_bp = min_hit_bp,
+        min_informative_bp = min_informative_bp,
         short_max_mismatch = short_max_mismatch,
         runtime_attributes = runtime_attributes,
     }
   }
 
   output {
-    File query_fasta                       = build_union_query_fasta.query_fasta
-    File exogenous_query_skipped_tsv       = build_union_query_fasta.query_skipped_tsv
-    File exogenous_query_manifest_tsv      = merge_self_homology.query_manifest_annotated_tsv
-    File exogenous_query_native_loci_bed   = merge_self_homology.query_native_loci_bed
-    File exogenous_query_informative_bed   = merge_self_homology.query_informative_bed
-
     Array[File] insertionome_fasta         = build_insertionome.insertionome_fasta
     Array[File] insertionome_stats_tsv     = build_insertionome.insertionome_stats_tsv
     Array[File] exogenous_sites_tsv        = search_insertionome_classify.exogenous_sites_tsv

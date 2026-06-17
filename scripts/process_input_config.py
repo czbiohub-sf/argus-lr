@@ -52,7 +52,7 @@ def parse_fasta_records(path):
 def parse_exogenous_header_attributes(header):
     """Split a FASTA header into (record_name, attributes dict).
 
-    Header format (docs/exogenous-sequence-search.md §3.2):
+    Header format:
     `name [class=...] [concern=...] [description=...]`
 
     `description` is free text and takes the rest of the line, so it must come
@@ -73,16 +73,15 @@ def parse_exogenous_header_attributes(header):
 
 
 def validate_exogenous_fasta(path, min_query_bp=25, short_query_bp=150):
-    """Validate a sample- or family-level exogenous sequence FASTA (§3.5).
+    """Validate a sample- or family-level exogenous sequence FASTA.
 
     Fails loudly at config time, before the run rather than hours in: file
     must exist, be non-empty, parse as FASTA, have unique record names,
     ACGTN-only sequence (case-insensitive; no IUPAC ambiguity codes, no
     whitespace embedded in the sequence), and every record must be
-    >= min_query_bp. v1 has no short-query tier (see
-    docs/exogenous-sequence-search.md §2.6), so records between min_query_bp
-    and short_query_bp are also rejected, with a message that says so
-    explicitly rather than silently dropping them. Also validates the
+    >= short_query_bp. The read mapping path cannot search queries shorter
+    than short_query_bp at all, so records below that length are rejected here
+    with a message that says so explicitly rather than silently dropping them. Also validates the
     optional class=/concern= header attributes and warns on unrecognized
     attribute keys.
     """
@@ -162,9 +161,11 @@ def validate_exogenous_fasta(path, min_query_bp=25, short_query_bp=150):
         detail = ", ".join(f"{name} ({length} bp)" for name, length in short_tier)
         errors.append(
             f"records between {min_query_bp} and {short_query_bp - 1} bp: {detail}. "
-            f"v1 of exogenous sequence search only supports queries >= {short_query_bp} bp; "
-            "the short-query tier is deferred to a later version "
-            "(see docs/exogenous-sequence-search.md §2.6). These are NOT SUPPORTED."
+            f"User-supplied queries must be >= {short_query_bp} bp. The read mapping path "
+            "does not search short queries at all and never will: its blastn runs with "
+            f"-word_size 32, so a sub-{short_query_bp} bp query cannot seed a hit. Short "
+            "elements are an insertionome-only capability and cannot be supplied as queries "
+            "here. NOT SUPPORTED."
         )
 
     if errors:
@@ -228,7 +229,7 @@ def main():
     with open(sys.argv[1], 'r') as f:
         config = json.load(f)
 
-    # Length thresholds for exogenous sequence FASTA validation (§2.6, §3.5),
+    # Length thresholds for exogenous sequence FASTA validation,
     # overridable via the same workflow inputs family.wdl exposes.
     exogenous_min_query_bp = config.get("humanwgs_family.exogenous_min_query_bp", 25)
     exogenous_short_query_bp = config.get("humanwgs_family.exogenous_short_query_bp", 150)
@@ -339,7 +340,7 @@ def main():
                     print(f"Warning: Expected edit file not found for {sample['sample_id']}: {expected_edit_path}")
                     new_sample["expected_edit"] = expected_edit_path
 
-            # Process per-sample exogenous sequence FASTA (docs/exogenous-sequence-search.md §3.5)
+            # Process per-sample exogenous sequence FASTA
             if "exogenous_sequences_fasta" in sample and sample["exogenous_sequences_fasta"]:
                 exogenous_path = resolve_path(sample["exogenous_sequences_fasta"], config_dir, orig_cwd)
                 if os.path.exists(exogenous_path):
@@ -389,7 +390,7 @@ def main():
                 print(f"Warning: Reference file not found: {ref_path}")
                 new_config[full_key] = ref_path  # Keep original path
 
-    # Copy family-wide exogenous query FASTA if provided (docs/exogenous-sequence-search.md §3.5)
+    # Copy family-wide exogenous query FASTA if provided
     exogenous_query_key = "humanwgs_family.exogenous_query_fasta"
     if exogenous_query_key in config and config[exogenous_query_key]:
         exogenous_query_path = resolve_path(config[exogenous_query_key], config_dir, orig_cwd)

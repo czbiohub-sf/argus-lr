@@ -112,8 +112,10 @@ flag_segment_bp     = ~{flag_segment_bp}
 FIELDS_PER_SAMPLE = 4  # GT, DP, AD, GQ
 CLUSTER_N  = 5         # >= this many raw SNVs ...
 CLUSTER_BP = 100       # ... within this many bp -> masked as a cluster
-# Above this pooled het retention a segment is background noise, not LOH; below
-# hom_maf_max it is a clean LOH tract, and in between it reads as subclonal.
+# Pooled het retention across a segment. At or below CLEAN_RETENTION_MAX the tract
+# is a clean LOH tract; above SUBCLONAL_RETENTION_MAX it is background noise, not
+# LOH; in between it reads as subclonal.
+CLEAN_RETENTION_MAX     = 0.10
 SUBCLONAL_RETENTION_MAX = 0.65
 
 # ---------------------------------------------------------------------------
@@ -513,7 +515,7 @@ for c, w0, w1 in segs:
     # errors; require the retention to actually be depressed before reporting.
     if st["retention"] > SUBCLONAL_RETENTION_MAX:
         continue
-    if st["retention"] <= hom_maf_max:
+    if st["retention"] <= CLEAN_RETENTION_MAX:
         if st["span"] >= flag_segment_bp:
             cls = "LOH_SEGMENTAL_REPORTABLE"
         elif st["span"] >= report_segment_bp:

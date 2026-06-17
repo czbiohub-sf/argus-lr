@@ -377,12 +377,14 @@ task blastn_remap_parts {
   parameter_meta {
     filtered_reads_fasta: "FASTA with reads containing edit parts (subject)"
     parts_query_fasta: "FASTA file with edit parts sequences (query)"
+    perc_identity: "blastn -perc_identity, as a percentage"
   }
 
   input {
     File filtered_reads_fasta
     File parts_query_fasta
     String sample_id
+    String perc_identity = "80"
     RuntimeAttributes runtime_attributes
   }
 
@@ -409,7 +411,7 @@ task blastn_remap_parts {
       -gapopen 2 \
       -gapextend 1 \
       -evalue 1 \
-      -perc_identity 80 \
+      -perc_identity ~{perc_identity} \
       -max_target_seqs 10000 \
       -parse_deflines \
       > ~{out_prefix}_blastn_crispr_parts.tsv

@@ -69,6 +69,19 @@ subintervals ≥ `min_informative_bp` that have **no** genomic match. Call these
   to informational. A GFP payload is ~100% informative. A "humanized" cDNA payload may be ~0%, and
   the report must say so rather than silently reporting nothing or reporting everything.
 
+**Both rules apply on both substrates.** The informative-segment requirement is not a read-path
+detail: an insertion record whose ALT is a human promoter or a re-encoded exon matches a part-genomic
+payload for exactly the same reason a read does, so an insertionome hit is also called only when it
+overlaps informative segments by ≥ `min_informative_bp`. `is_native` (§2.4) does not substitute for
+this, because it tests the insertion record's `POS` against the query's native loci rather than
+testing the matched ALT sequence: a genuine non-reference insertion sitting at a novel position can
+still be matched entirely through the query's genomic portion, and the locus test will call that
+site placed and non-native.
+
+`low_discrimination` likewise demotes a site's concern to informational on both substrates. It is a
+property of the query against the reference, computed once at family level, so it is
+depth-independent and available wherever a hit is scored.
+
 This is also what makes `homology_arm` searchable at all: an HA's informative segments are usually
 empty, which is exactly the right answer, and the query manifest records *why* the class produced
 no calls plus how many paralogous loci it hit.
@@ -79,7 +92,12 @@ A site is an **integration** only if a single read contains both:
 
 1. ≥ `min_informative_bp` of exogenous informative sequence, and
 2. ≥ `min_anchor_bp` (default 500) of contiguous genomic sequence that aligns to one locus at
-   MAPQ ≥ `min_anchor_mapq` (default 20), contiguous with the exogenous span.
+   MAPQ ≥ `anchor_min_mapq` (default 20), contiguous with the exogenous span.
+
+Both halves of (2) are enforced, and the length half is the one that matters most: MAPQ alone
+passes a read carrying 40 bp of genomic tail, which maps uniquely and still cannot distinguish a
+real junction from a chimeric molecule. The genomic length measured is the read's reference-aligned
+bases excluding the insertion it carries, not the whole alignment.
 
 Reads that satisfy (1) but not (2) are `unplaced`: episomal donor, free plasmid, or a concatemer
 long enough to fill the read. That distinction matters biologically. Unplaced payload at high read
@@ -123,39 +141,51 @@ invites them: ssODNs (60–200 nt), loxP (34), FRT (34), attB/attP (~40), barcod
 (3×HA is 27 nt at the DNA level ×3). The design has to handle them explicitly or refuse them
 explicitly.
 
-**minimap2 cannot be used below ~150 bp.** `map-hifi` seeding will not reliably place a 34mer, and
-the existing `minimap2_align_reads` step is tuned for kilobase parts. So query length picks the
-engine, and that choice is made once, in the query manifest, not per-task:
+**Short queries are an insertionome-only capability.** The read mapping path does not search them,
+and this is a permanent decision rather than a deferral. Two independent reasons:
 
-| Query length | Engine | Match criterion | Notes |
-|---|---|---|---|
-| < `min_query_bp` (default 25) | none | dropped | design-derived: warning, task continues (§3.5); user-supplied: rejected at config time |
-| 25 – `short_query_bp` (default 150) | `blastn -task blastn-short` (already in the blast container) | edit distance ≤ `short_max_mismatch` (default 2), no gaps, ≥ 90% of query length aligned | not sent to minimap2 at all |
-| ≥ 150 bp | minimap2 recruit → blastn refine | existing `min_identity` / `min_hit_bp` | the normal path |
+1. **minimap2 cannot be used below ~150 bp.** `map-hifi` seeding will not reliably place a 34mer,
+   and `minimap2_align_reads` is tuned for kilobase parts, so a short query recruits nothing.
+2. **The read path's refinement blastn cannot seed on them either.** It runs `-task blastn -word_size
+   32`, so a query below `short_query_bp` cannot produce a hit even on reads some other query
+   recruited. Dropping to `blastn-short` over a ~50 GB read set is not an option (§8).
 
-Three additional guards for the short tier:
+So query length decides which substrate can see a sequence at all, and that decision is made once,
+in the query manifest, not per-task:
+
+| Query length | Substrate | Handling |
+|---|---|---|
+| < `min_query_bp` (default 25) | none | dropped: design-derived gets a warning and lands in the skipped TSV (§3.5); user-supplied is rejected at config time |
+| `min_query_bp` – `short_query_bp` (default 150) | insertionome only | blastn against the per-sample insertionome (§7a); **not searched on the read path at all** |
+| ≥ `short_query_bp` | insertionome + reads | minimap2 recruit → blastn refine, plus the insertionome path |
+
+What makes short elements workable on the insertionome path is that they never have to map: an
+insertion record is already localized to a genomic `POS` and already genotyped, so a 34 bp loxP only
+has to be *present* in an ALT sequence whose position is known. Two guards apply there:
 
 1. **Edit distance, not identity fraction.** At 34 bp, `identity ≥ 0.90` means "up to 3 mismatches",
    which at HiFi error rates is nearly unconstrained. Absolute mismatch counts are the only stable
    criterion at this length.
 2. **Empirical specificity, not theoretical.** 4²⁰ ≫ 3 Gb suggests a 20mer is unique; real genomes
-   say otherwise. `map_query_self_homology` already counts each query's genomic occurrences, so
-   reuse that count directly: a short query with more than `max_native_loci` (default 5) genome
-   matches is demoted to `low_discrimination` and its sites become informational. This subsumes
-   the informative-fraction rule (§2.2) for short queries, where fractions are meaningless.
-3. **The anchor carries the localization.** This is what makes short elements workable at all. A
-   34 bp loxP does not have to map anywhere in the genome; the *read* carrying it does, and the
-   call still requires `min_anchor_bp` (500) of unique genomic sequence on that same read. So
-   locus attribution never depends on the short query's mappability. What the short query has to
-   supply is only presence, over 34 bp, in a read whose position is already known.
+   say otherwise. `query_self_homology_short` counts each query's genomic occurrences, so reuse
+   that count directly: a short query with more than `max_native_loci` (default 5) genome matches
+   is demoted to `low_discrimination` and its sites become informational. This is the short-query
+   substitute for the informative-fraction rule (§2.2), where fractions are meaningless.
 
-The honest limit, which the report must state rather than bury: **an ssODN whose exogenous content
+The consequence has to be stated plainly and the report has to carry it: **if the insertionome does
+not contain a short element, this pipeline cannot detect it.** Anything the callers did not resolve
+into an insertion record is invisible for short queries, with no second path to fall back on:
+episomal loxP-bearing donor, a tag on a concatemer longer than the caller resolves, support below
+caller thresholds. That is a known limitation of the design, not a gap to be filled later.
+
+A second limit, which the report must state rather than bury: **an ssODN whose exogenous content
 is a handful of bases is not detectable by sequence search at any locus.** An ssODN is homology arm
 plus a few edited bases; its informative content is the edit itself. If a user supplies one, the
 query manifest reports `informative_bp` in the single digits and `low_discrimination`, and the
 correct tool is variant calling at the candidate locus, not this feature. What *is* detectable is
 an ssODN or oligo carrying a real exogenous element: a loxP, a tag, a barcode, a PAM-disrupting
-insert of ≥ 25 bp. §3 routes those correctly and §6.2's query-set panel makes the distinction
+insert. Below `short_query_bp` those are insertionome-only, and as user-supplied queries they are
+rejected at config time (§3.5). §6.2's query-set panel makes the distinction
 visible on the page.
 
 ## 3. Input surface
@@ -242,15 +272,15 @@ plus a metadata sidecar, and it is parsed once in `build_union_query_fasta`.
 Boolean exogenous_search              = true
 File?   exogenous_query_fasta                 # family-wide extras (lab vector panel, mycoplasma, ...)
 Int     exogenous_min_query_bp        = 25       # hard floor; shorter is rejected at config time
-Int     exogenous_short_query_bp      = 150      # at or below this, blastn-short path (§2.6)
-Int     exogenous_short_max_mismatch  = 2
+Int     exogenous_short_query_bp      = 150      # below this, insertionome substrate only (§2.6)
+Int     exogenous_short_max_mismatch  = 2        # short-query match criterion, insertionome path
 Int     exogenous_max_native_loci     = 5
 Int     exogenous_min_hit_bp          = 150
 Float   exogenous_min_identity        = 0.90
 Int     exogenous_min_informative_bp  = 100
 Float   exogenous_min_informative_fraction = 0.20
 Int     exogenous_min_anchor_bp       = 500
-Int     exogenous_min_anchor_mapq     = 20
+Int     exogenous_anchor_min_mapq     = 20
 Int     exogenous_min_supporting_reads = 2
 Float   exogenous_min_supporting_fraction = 0.02
 Int     exogenous_on_target_window_bp = 10000
@@ -289,9 +319,9 @@ as `exogenous_query_fasta`. Recommend this in `prepare-edit-inputs`.
 into `<work_dir>/inputs/` and rewrite the paths, the same as it does for `expected_edit`. Without
 this, apptainer cannot bind-mount them and the run fails at task start. Add a FASTA sanity check
 while staging: non-empty, parseable, unique record names, ACGTN only, and every record
-≥ `exogenous_min_query_bp`, failing loudly at config time rather than mid-run. In v1, where the
-short-query tier is deferred, the same check rejects anything below `exogenous_short_query_bp` with
-a message that says so explicitly rather than silently dropping the record.
+≥ `exogenous_short_query_bp`, failing loudly at config time rather than mid-run. The message names
+the short-query limitation of §2.6 explicitly rather than silently dropping the record: user-supplied
+queries below `exogenous_short_query_bp` are not searchable on the read path and are not accepted.
 
 This hard check is deliberately scoped to **user-supplied** FASTAs only (`Sample.exogenous_sequences_fasta`,
 `exogenous_query_fasta`): a human curated that file, so a sequence too short to search is a mistake
@@ -299,10 +329,11 @@ worth surfacing before the run starts. **Design-derived** queries — `payload_c
 `homology_arm`, and `donor_context_before`/`_after` harvested automatically from the
 `expected_edit` JSON — are treated differently: GenBank-style annotations routinely include
 sub-25bp features (linkers, protease sites, tag junctions) that are real and worth keeping in the
-design record even though they are not independently searchable. `build_union_query_fasta` drops
-these below `min_query_bp` with a warning rather than failing the task, and lists them in
-`exogenous_query_skipped_tsv` (name, length, source) so the report and the user can see what was
-excluded without the run aborting over an annotation granularity choice.
+design record even though they are not independently searchable. `build_union_query_fasta` filters
+design-derived queries below `short_query_bp` out of the search set with a warning rather than
+failing the task, and lists them in `exogenous_query_skipped_tsv` (name, length, source) so the
+report and the user can see what was excluded without the run aborting over an annotation
+granularity choice.
 
 ## 4. Implementation
 
@@ -355,7 +386,7 @@ You guessed that containers might force splits. They do, and they set the floor 
 | Tool | Container | Tasks that must live there |
 |---|---|---|
 | `minimap2` | `quay.io/biocontainers/minimap2@sha256:fdc9ef8…` | recruit, self-homology (long), anchor realign |
-| `blastn` | `quay.io/biocontainers/blast@sha256:9dfc69f9…` | refine, self-homology (short), blastn-short tier |
+| `blastn` | `quay.io/biocontainers/blast@sha256:9dfc69f9…` | refine, self-homology (short), insertionome search |
 | `python3` + `samtools` | `pb_wdl_base` | query build, classification, cross-sample compare |
 
 The minimap2 container has neither samtools nor the python environment; the blast container has
@@ -397,11 +428,13 @@ Emits:
   `create_parts_query_fasta` writes them today, so `blastn_remap_parts` and the whole on-target
   chain downstream of it need no change.
 - `query_manifest.tsv`: `query_id, name, class, concern, length, engine, declared_for_samples,
-  source, description`, where `engine` is `minimap2` or `blastn_short` per the §2.6 length tiers.
-- Drops design-derived queries below `min_query_bp` with a warning, listing them in
-  `query_skipped.tsv` (`name, length, source, reason`) rather than failing the task (§3.5).
-  User-supplied sequences below the floor are already rejected at the config-time check in §3.5
-  and never reach this task.
+  source, description`, where `engine` records which substrates can see the query per the §2.6
+  length tiers: `minimap2` for queries at or above `short_query_bp` (insertionome + reads), and
+  `insertionome_only` below it.
+- Filters design-derived queries below `short_query_bp` out of the read-path query with a warning,
+  listing them in `query_skipped.tsv` (`name, length, source, reason`) rather than failing the task
+  (§3.5). User-supplied sequences below that length are already rejected at the config-time check in
+  §3.5 and never reach this task.
 
 Cheap; 2 cpu / 4 GB. Also parses FASTA header attributes (§3.2).
 
@@ -428,12 +461,11 @@ Unchanged except that `parts_query_fasta` becomes the union query FASTA from tas
 container, same command, same runtime. `blastn_remap_parts` (pass 1) then refines to base level
 exactly as today and requires no change at all.
 
-Short queries bypass minimap2 (§2.6) and need their own `blastn-short` pass over the recruited
-reads. Note the ordering problem this creates: a read carrying *only* a short element and no long
-query is never recruited by minimap2, so it is invisible to a blastn pass over the recruited set.
-For short-query-only runs, the blastn-short search must run against `upstream.fasta_output`
-directly. That is the one case where a second read-set pass is unavoidable, and it should be gated
-on the query set actually containing short queries rather than run unconditionally.
+Queries below `short_query_bp` are excluded from the recruitment query and from the refinement
+blastn. There is no short-query tier on this path (§2.6): minimap2 cannot recruit on them, the
+refinement blastn runs `-word_size 32` and cannot seed on them, and a `blastn-short` pass over a
+~50 GB read set is infeasible. Short elements are covered by the insertionome path only, and if the
+insertionome has no record for one, it is not detected at all.
 
 ### Task 4: `anchor_and_classify` (per sample)
 
@@ -455,8 +487,10 @@ Then, in `pb_wdl_base`:
 1b. **Partition.** Reads anchored `on_target` are written to `on_target_reads.fasta` and continue
    into the existing `normalize_read_orientation` → … → `categorize_reads` chain. Everything else
    goes to exogenous classification. This is the fix for the conflation described in §4.0, and it
-   changes existing on-target numbers: reads from off-target integrations will stop being counted
-   as `misintegration`. Expect that to move published counts, and diff a known run before merging.
+   changes existing on-target numbers in both directions: reads from off-target integrations stop
+   being counted as `misintegration`, and reads with no trusted anchor within
+   `on_target_window_bp` leave the chain altogether, so category totals can shrink. Re-running a
+   known cohort and diffing the categories TSV is mandatory before merging (§9).
 2. Cluster anchored reads into sites by anchor breakpoint within `site_merge_bp` (default 100).
 3. Per site: locus class (§2.4), gene / exon / strand from `ensembl_gff`, junction coordinates
    (genomic breakpoint and query breakpoint, base-level, from the blastn boundaries), supporting
@@ -546,7 +580,7 @@ Family level:
 | Output | Content |
 |---|---|
 | `exogenous_query_manifest_tsv` | every query with class, concern, informative fraction, native loci count, `low_discrimination` |
-| `exogenous_query_skipped_tsv` | design-derived queries dropped below `min_query_bp` (name, length, source) — not a failure, for visibility |
+| `exogenous_query_skipped_tsv` | design-derived queries dropped below `short_query_bp` (name, length, source); not a failure, for visibility |
 | `exogenous_family_sites_tsv` | all samples' sites with cross-sample support columns |
 | `stat_exogenous_called_site_count` | per sample, headline number |
 | `stat_exogenous_critical_site_count` | per sample |
@@ -562,10 +596,10 @@ est_copies  hp_distribution  concatemer  concatemer_units
 informative_bp  identity_mean
 expected_for_sample  declared_for_samples  foreign_payload
 shared_with_parent  parent_supporting_reads  parent_depth  n_samples_with_site
-asm_confirmed_hap  notes  substrate  vcf_sources
+asm_confirmed_hap  notes  evidence_source  vcf_sources
 ```
 
-`substrate` is `insertionome` | `reads` | `both`. `vcf_sources` lists which VCFs called the event
+`evidence_source` is `insertionome` | `reads` | `both`. `vcf_sources` lists which VCFs called the event
 (`sv`, `small`, or both): one physical insertion is frequently called in both, and those rows are
 collapsed to a single site so summary counts do not double-count it.
 
@@ -585,7 +619,7 @@ Add to the outputs table in that repo's `CLAUDE.md`:
 | `humanwgs_family.exogenous_summary_tsv` | per-sample counts by concern and locus class |
 | `humanwgs_family.exogenous_supporting_reads_fasta` | supporting reads per called site |
 | `humanwgs_family.exogenous_query_manifest_tsv` | query set with class, informative fraction, native loci |
-| `humanwgs_family.exogenous_query_skipped_tsv` | design-derived queries dropped below `min_query_bp`, for the query set panel's transparency note |
+| `humanwgs_family.exogenous_query_skipped_tsv` | design-derived queries dropped below `short_query_bp`, for the query set panel's transparency note |
 | `humanwgs_family.exogenous_family_sites_tsv` | all-sample site table with cross-sample support |
 | `humanwgs_family.stat_exogenous_called_site_count` | called (non-trace) site count |
 | `humanwgs_family.stat_exogenous_critical_site_count` | critical-concern site count |
@@ -666,8 +700,15 @@ Worth stating in the page footer, because these are the misreadings that will ac
   category is `HDR`.
 - On the insertionome substrate (v1), absence of `unplaced` findings is a property of the substrate,
   not of the sample: episomal and free-plasmid material produces no variant record and cannot
-  appear. The page must say which substrates ran (`substrate` column, plus `insertionome_stats`)
+  appear. The page must say which substrates ran (`evidence_source` column, plus `insertionome_stats`)
   rather than implying the search was exhaustive.
+- Short queries (below `short_query_bp`, default 150) are searched on the insertionome substrate
+  only. The read path does not search them. If a short element is not present in a called,
+  sequence-resolved insertion, it is not detected, so a negative result for a loxP, tag, or barcode
+  says nothing about episomal material, unresolved concatemers, or support below caller thresholds.
+  The page must name the short queries in the set and state this limit next to them.
+- A `low_discrimination` query's sites are informational on either substrate. That flag is a
+  query-vs-reference property, so it is not something more depth or a second substrate can rescue.
 - `GT = 0/0` with a nonzero alt `AD` at another clone's integration site is the contamination /
   index-hopping signal, not a negative result. It is reported in the trace tier deliberately.
 
@@ -748,7 +789,7 @@ matching, even though the ALT is caller-consensus sequence.
 
 | | insertionome | reads |
 |---|---|---|
-| Short queries (loxP, tags, barcodes) | **strong**: localized, genotyped, no mapping needed | weak: §2.6 mapping problems |
+| Short queries (loxP, tags, barcodes) | **strong**: localized, genotyped, no mapping needed | **NOT SEARCHED** (§2.6): neither minimap2 nor `-word_size 32` blastn can seed on them |
 | Cassette-scale payload | **strong**: fully resolved to 20 kb+ | strong |
 | Backbone / concatemer > read length | weak: may exceed what the caller resolves | **strong** |
 | Unanchored / episomal donor | **blind**: no junction, no variant record | **strong** |
@@ -807,7 +848,7 @@ the §4.2 task 4 concern table, with these substitutions:
 - `locus_class = unplaced` is unreachable on this path by construction; the report must not read
   its absence as evidence of no episomal material (§7a.4).
 
-Emits the same `exogenous_sites_tsv` schema as §5 with a `substrate` column (`insertionome` |
+Emits the same `exogenous_sites_tsv` schema as §5 with an `evidence_source` column (`insertionome` |
 `reads` | `both`), so the report renders one table regardless of which paths ran.
 
 Wiring: both tasks go in the **second** per-sample scatter, after `downstream`, where the phased
@@ -821,15 +862,45 @@ insertionome path delivers most of §1 at a fraction of the cost and, decisively
 `crispr_edit_qc`.
 
 - **v1 — insertionome path only.** Tasks 1, 2a/2b, V1, V2, plus `exogenous.html`. Classes
-  `payload`, `payload_component`, `backbone`, `user`. Both short and long queries, since §7a.1
-  shows the substrate carries both. Genotype- and AD-based tiering, including the cross-sample
+  `payload`, `payload_component`, `backbone`, `user`. This is the only path that searches short
+  queries, and it does so for the whole length range, since §7a.1 shows the substrate carries both
+  short and long. Genotype- and AD-based tiering, including the cross-sample
   contamination assay of §7a.3. Covers: payload at non-target locus, backbone integration,
   off-target capture at GuideScan2 sites, label swap, and parental contamination. Purely additive;
   no existing output changes.
-- **v2 — read path.** The fused recruitment of §4 (tasks 3, 4), the on-target/off-target partition
-  and its correction to `misintegration` counts, unanchored/episomal detection, trace support below
-  caller thresholds, and integrations larger than the callers resolve. This is where the
-  regression risk and the re-run-and-diff cost live, and v1 does not depend on it.
+- **v2 — read path. Implemented.** The fused recruitment of §4 (tasks 3, 4), the
+  on-target/off-target partition and its correction to `misintegration` counts,
+  unanchored/episomal detection, trace support below caller thresholds, and integrations larger
+  than the callers resolve. This is where the regression risk and the re-run-and-diff cost live,
+  and v1 does not depend on it.
+
+  Three deviations from the design above, all deliberate:
+
+  1. **Pass 1 is not reused for exogenous hits.** §4.0 step 3 has `blastn_remap_parts` (pass 1)
+     cover the union query "for free". It does not: pass 1 keeps receiving the parts query alone,
+     and a second `blastn_exogenous` call runs the union query over the same recruited reads. One
+     extra cheap blastn buys keeping the validated on-target chain's input shape identical, so the
+     only thing that can move existing numbers is the partition itself.
+  2. **`build_union_query_fasta` does not preserve legacy part names.** §4.2 task 1 assumes it
+     emits design parts under `create_parts_query_fasta`'s exact record names. It does not — it
+     writes `{owner}__{edit_id}__{class}__{name}` and omits `HDR_template` / `WT_template`
+     entirely, both of which the on-target chain depends on. Rather than rename (which would
+     break the v1 insertionome manifest), `build_fused_recruit_fasta` concatenates the sample's
+     parts FASTA with the union FASTA, deduplicating by record name with parts winning.
+  3. **Short queries are NOT SEARCHED on the read path, permanently.** §4 (task 3) called for a
+     whole-read-set `blastn-short` pass, on the grounds that a read carrying only a short element is
+     never recruited by minimap2. blastn against a ~50 GB HiFi read set is not a second pass, it is
+     infeasible. There is also no partial fallback: the refinement blastn runs `-task blastn
+     -word_size 32`, so a sub-`short_query_bp` query cannot seed a hit even on an already-recruited
+     read, and the short-tier branch that existed in that code was dead. Short queries are therefore
+     excluded from this path's query set entirely, and the insertionome substrate is where they are
+     read from. If the insertionome has no record for a short element, it is not detected.
+
+  Also unimplemented on this path: `local_depth`, `supporting_fraction`, `est_copies`, and
+  `hp_distribution` are emitted as `NA`. Anchors come from the realign rather than the haplotagged
+  BAM (§4.0), so the read path runs in the first scatter, where neither the haplotagged BAM nor
+  the mosdepth bins exist yet. Filling them needs the small second-scatter task of §4's
+  "Preferred" wiring option, which is not written.
 - **v3**: `homology_arm` class (informational panel), assembly confirmation, concatemer unit
   estimation, `donor_form`.
 - **Out of scope**: cross-run donor registry (the user supplies a panel FASTA instead), integration
@@ -837,9 +908,18 @@ insertionome path delivers most of §1 at a fraction of the cost and, decisively
   bases (§2.6; use variant calling), and non-donor contaminant screening beyond whatever the user
   puts in the FASTA.
 
-Deferring the short-query tier to v2 is deliberate: it is the part that carries the mapping risk
-you flagged, it is the only part that can force a second pass over the read set, and v1 delivers
-the payload/backbone/off-target cases without it.
+There is no phase in which the read path gains a short-query tier. It is the one capability assigned
+to a single substrate, and the assignment follows from the aligner and seeding constraints of §2.6
+rather than from sequencing of work. `exogenous_short_query_bp` and `exogenous_short_max_mismatch`
+are therefore not read-path routing knobs: the first is the insertionome/read substrate boundary and
+the config-time rejection threshold, the second is the insertionome path's match criterion.
+`family.wdl`'s `parameter_meta` must describe them that way.
+
+The two substrates are used as mutually reinforcing evidence where both are available: a long query
+called on both gets a confidence upgrade, and disagreement never downgrades. The report does not
+require both to flag a site, and it must not present a single-substrate call as weaker for that
+reason alone. What it must present is which substrates could see each query at all, so a negative
+result for a short query is never read as a negative result from the whole pipeline.
 
 ## 9. Cost
 
@@ -847,16 +927,39 @@ the payload/backbone/off-target cases without it.
 produced, one blastn against ~21 MB. Minutes per sample, no new containers, no new reference data,
 and no change to any existing output. The only real cost is report work.
 
-**v2 (read path):** close to free per sample too, which is the main argument for the fused design. Recruitment is a step
-the pipeline already runs; the only change is a slightly larger query FASTA. Added work is the
-recruited-subset realign (minutes), classification (minutes), and two family-level self-homology
-tasks that run once for the whole run regardless of sample count. Estimate well under an hour per
-sample, against the 2–3 h the unfused first draft would have added.
+**v2 (read path):** close to free for samples that have an `expected_edit`, which is the main
+argument for the fused design. There, recruitment is a step the pipeline already runs and the only
+change is a slightly larger query FASTA. Added work is the recruited-subset realign (minutes),
+classification (minutes), and two family-level self-homology tasks that run once for the whole run
+regardless of sample count. Estimate well under an hour per such sample, against the 2–3 h the
+unfused first draft would have added.
+
+It is **not** free for samples without an `expected_edit`. §3.4 requires the union query to be
+searched in the parental/WT negative control, so `crispr_edit_qc` is now called for those samples
+too, and their recruitment pass over the full read set (tens of GB) is genuinely new work that no
+existing step was doing. Budget one full recruitment pass per parental, on top of the per-clone cost
+above. That is the price of having a negative control on this substrate, and it scales with the
+number of parentals rather than with the number of clones.
 
 No new reference data. Nothing in `resources/manifest.tsv` changes; `ensembl_gff` from the tertiary
 map is the only annotation used and it is already fetched, and `ref_fasta` comes from the ref map.
 
-The real cost is not compute. It is that fusing touches `crispr_edit_qc`, which is the validated
-core of the on-target analysis, and that the partition in task 4 will change existing
-`misintegration` counts (§4.0). Budget for re-running a known cohort and diffing the categories
-TSV before this is merged.
+The real cost is not compute. It is that fusing touches `crispr_edit_qc`, the validated core of the
+on-target analysis, and that the partition in task 4 changes existing category counts (§4.0).
+
+The change is larger than "reads previously absorbed as `misintegration` are now attributed
+correctly". The partition is strictly narrower than the exclusion it replaces on two axes at once:
+
+- The on-target window tightens from `offtarget_window_bp` (500000, what `filter_offtarget_reads`
+  used) to `on_target_window_bp` (10000).
+- A read must additionally carry a trusted primary anchor at MAPQ ≥ `anchor_min_mapq` to be called
+  on-target at all.
+
+So a read that is mostly cassette with only a short genomic flank no longer reaches the on-target
+chain: it is anchor-less, lands `unplaced`, and leaves the categorization entirely. **Existing counts
+can go down, not only move between categories.** `HDR`, `WT`, and `misintegration` totals can all
+shrink, and the sum over categories is no longer the same read set it was.
+
+Re-running a known cohort and diffing the categories TSV is therefore **mandatory before merging**,
+not a precaution. A diff that only shows `misintegration` decreasing means the review is incomplete:
+check the totals too, and account for every read that left the chain.

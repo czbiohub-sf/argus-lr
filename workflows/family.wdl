@@ -20,6 +20,7 @@ import "edit-qc/offtarget.wdl" as OffTarget
 import "edit-qc/knock_knock.wdl" as KnockKnock
 import "edit-qc/loh.wdl" as LOH
 import "edit-qc/exogenous_search.wdl" as ExogenousSearch
+import "edit-qc/exogenous_query_build.wdl" as ExogenousQueryBuild
 import "somatic_ports/somatic_annotation.wdl" as Somatic_annotation
 
 workflow humanwgs_family {
@@ -78,7 +79,7 @@ workflow humanwgs_family {
       name: "Debug version for testing purposes"
     }
     exogenous_search: {
-      name: "Run the exogenous sequence search (docs/exogenous-sequence-search.md); searches every sample, including parental/WT, for design payloads, backbone, and user-supplied reagent sequences"
+      name: "Run the exogenous sequence search; searches every sample, including parental/WT, for design payloads, backbone, and user-supplied reagent sequences"
     }
     exogenous_query_fasta: {
       name: "Family-wide extra exogenous query FASTA (lab vector panel, mycoplasma, etc.); searched in every sample alongside per-sample design/reagent sequences"
@@ -116,6 +117,12 @@ workflow humanwgs_family {
     exogenous_offtarget_window_bp: {
       name: "A hit within this many bp of a GuideScan2-predicted off-target site is locus_class=predicted_offtarget"
     }
+    exogenous_min_anchor_bp: {
+      name: "Read path: minimum contiguous genomic sequence a read must carry for its anchor to place the exogenous material it holds; below this the read is unplaced"
+    }
+    exogenous_anchor_min_mapq: {
+      name: "Read path: minimum anchor MAPQ for a read to localize an integration; below this the read is unplaced"
+    }
     exogenous_include_homology_arms: {
       name: "Include left_ha/right_ha as class=homology_arm exogenous queries (informational only; set false to drop entirely)"
     }
@@ -136,7 +143,7 @@ workflow humanwgs_family {
 
     Boolean gpu = false
 
-    # Exogenous sequence search (docs/exogenous-sequence-search.md §3.3)
+    # Exogenous sequence search
     Boolean exogenous_search = true
     File?   exogenous_query_fasta
     Int     exogenous_min_query_bp = 25
@@ -150,6 +157,8 @@ workflow humanwgs_family {
     Int     exogenous_min_supporting_reads = 2
     Int     exogenous_on_target_window_bp = 10000
     Int     exogenous_offtarget_window_bp = 1000
+    Int     exogenous_min_anchor_bp = 500
+    Int     exogenous_anchor_min_mapq = 20
     Boolean exogenous_include_homology_arms = true
 
     # Backend configuration
@@ -201,6 +210,79 @@ workflow humanwgs_family {
     "": "."
   }
 
+  #############################################################
+  # Exogenous sequence search: run-wide query set.
+  # Not gated on defined(expected_edit): the union query set must include
+  # parental/WT samples as the negative control / label-swap detector.
+  # Built before the per-sample scatters because crispr_edit_qc recruits
+  # reads with it.
+  #############################################################
+
+  # expected_edit_jsons/exogenous_sequences_fastas must be pre-filtered
+  # (no None holes — WDL cannot interpolate Array[File?]) with a parallel
+  # *_owners array giving the declaring sample_id at the same index.
+  # Building both arrays from the same defined() check in the same scatter
+  # keeps indices aligned; filtering them independently would silently
+  # mis-attribute a payload to the wrong sample.
+  scatter (exo_idx in range(length(family.samples))) {
+    Array[File]   exogenous_edit_json_for_sample =
+      if defined(family.samples[exo_idx].expected_edit)
+      then [select_first([family.samples[exo_idx].expected_edit])]
+      else []
+    Array[String] exogenous_edit_owner_for_sample =
+      if defined(family.samples[exo_idx].expected_edit)
+      then [family.samples[exo_idx].sample_id]
+      else []
+    Array[File]   exogenous_sample_fasta_for_sample =
+      if defined(family.samples[exo_idx].exogenous_sequences_fasta)
+      then [select_first([family.samples[exo_idx].exogenous_sequences_fasta])]
+      else []
+    Array[String] exogenous_sample_fasta_owner_for_sample =
+      if defined(family.samples[exo_idx].exogenous_sequences_fasta)
+      then [family.samples[exo_idx].sample_id]
+      else []
+  }
+
+  Array[File]   exogenous_expected_edit_jsons  = flatten(exogenous_edit_json_for_sample)
+  Array[String] exogenous_expected_edit_owners = flatten(exogenous_edit_owner_for_sample)
+  Array[File]   exogenous_sample_fastas        = flatten(exogenous_sample_fasta_for_sample)
+  Array[String] exogenous_sample_fasta_owners  = flatten(exogenous_sample_fasta_owner_for_sample)
+
+  # ensembl_gff comes from the tertiary map, only guaranteed to exist when
+  # tertiary_map_file is supplied; gene annotation of genomic_other sites is
+  # optional, so fall back to unset instead of requiring it here.
+  File? exogenous_ensembl_gff =
+    if defined(tertiary_map_file)
+    then read_map(select_first([tertiary_map_file]))["ensembl_gff"]  # !FileCoercion
+    else None
+
+  # No-op rather than fail when the union query set would be empty: no
+  # expected_edit, no sample reagent FASTA, and no family-wide extra FASTA.
+  Boolean exogenous_union_nonempty =
+    length(exogenous_expected_edit_jsons) > 0
+    || length(exogenous_sample_fastas) > 0
+    || defined(exogenous_query_fasta)
+
+  if (exogenous_search && exogenous_union_nonempty) {
+    call ExogenousQueryBuild.exogenous_query_build {
+      input:
+        expected_edit_jsons        = exogenous_expected_edit_jsons,
+        expected_edit_owners       = exogenous_expected_edit_owners,
+        exogenous_sequences_fastas = exogenous_sample_fastas,
+        exogenous_sequences_owners = exogenous_sample_fasta_owners,
+        exogenous_query_fasta      = exogenous_query_fasta,
+        ref_fasta                  = ref_map["fasta"],        # !FileCoercion
+        ref_fasta_index            = ref_map["fasta_index"],  # !FileCoercion
+        include_homology_arms      = exogenous_include_homology_arms,
+        min_query_bp               = exogenous_min_query_bp,
+        short_query_bp             = exogenous_short_query_bp,
+        max_native_loci            = exogenous_max_native_loci,
+        min_informative_bp         = exogenous_min_informative_bp,
+        min_informative_fraction   = exogenous_min_informative_fraction,
+        runtime_attributes         = default_runtime_attributes
+    }
+  }
+
   ####################################
   # 1a) UPSTREAM: per‐sample calls  #
   ####################################
@@ -238,17 +320,10 @@ workflow humanwgs_family {
       if sample.affected then "2" else "1"
     ]
 
-    # CRISPR edit QC workflow - runs only if expected_edit is provided
     if (defined(sample.expected_edit)) {
-      call CrisprEditQC.crispr_edit_qc {
-        input:
-          sample_id = sample.sample_id,
-          fasta_reads = upstream.fasta_output,
-          crispr_edit_json = select_first([sample.expected_edit]),
-          runtime_attributes = default_runtime_attributes
-      }
-
-      # Off-target analysis using guidescan (3 steps)
+      # Off-target analysis using guidescan (3 steps). Runs before crispr_edit_qc
+      # so the predicted off-target BED is available to the exogenous search's
+      # locus classification inside it.
       # Step 1: Create kmer CSV
       call OffTarget.create_kmer_csv {
         input:
@@ -277,6 +352,40 @@ workflow humanwgs_family {
           sample_id = sample.sample_id,
           offtarget_csv = guidescan_enumerate.offtarget_csv,
           crispr_edit_json = select_first([sample.expected_edit]),
+          runtime_attributes = default_runtime_attributes
+      }
+    }
+
+    # CRISPR edit QC. The on-target analysis inside it still requires an
+    # expected_edit, but the workflow also carries the recruited-read exogenous
+    # search, which runs for every sample: parentals are the negative control.
+    if (defined(sample.expected_edit) || (exogenous_search && exogenous_union_nonempty)) {
+      call CrisprEditQC.crispr_edit_qc {
+        input:
+          sample_id = sample.sample_id,
+          fasta_reads = upstream.fasta_output,
+          crispr_edit_json = sample.expected_edit,
+
+          # Long tier only: the read path cannot recruit or seed a short query, so
+          # short queries are searched on the insertionome alone.
+          union_query_fasta                     = exogenous_query_build.query_long_fasta,
+          exogenous_query_manifest_annotated_tsv = exogenous_query_build.query_manifest_annotated_tsv,
+          exogenous_query_native_loci_bed       = exogenous_query_build.query_native_loci_bed,
+          exogenous_query_informative_bed       = exogenous_query_build.query_informative_bed,
+          ref_fasta                             = ref_map["fasta"],        # !FileCoercion
+          ref_fasta_index                       = ref_map["fasta_index"],  # !FileCoercion
+          expected_edit_jsons                   = exogenous_expected_edit_jsons,
+          offtarget_bed                         = convert_offtarget_to_bed.offtarget_bed,
+          ensembl_gff                           = exogenous_ensembl_gff,
+          exogenous_on_target_window_bp         = exogenous_on_target_window_bp,
+          exogenous_offtarget_window_bp         = exogenous_offtarget_window_bp,
+          exogenous_min_supporting_reads        = exogenous_min_supporting_reads,
+          exogenous_min_hit_bp                  = exogenous_min_hit_bp,
+          exogenous_min_informative_bp          = exogenous_min_informative_bp,
+          exogenous_min_anchor_bp               = exogenous_min_anchor_bp,
+          exogenous_anchor_min_mapq             = exogenous_anchor_min_mapq,
+          exogenous_min_identity                = exogenous_min_identity,
+
           runtime_attributes = default_runtime_attributes
       }
     }
@@ -494,87 +603,35 @@ workflow humanwgs_family {
   }
 
   #############################################################
-  # 4b) Exogenous sequence search (docs/exogenous-sequence-search.md)
-  #     Not gated on defined(expected_edit): the union query set (§3.4)
-  #     must include parental/WT samples as the negative control /
-  #     label-swap detector. Called once with whole arrays (it scatters
-  #     internally over sample_ids) after the downstream scatter, since
-  #     it needs downstream.phased_sv_vcf / phased_small_variant_vcf.
+  # 4b) Exogenous sequence search: insertionome path. The read path runs
+  #     inside crispr_edit_qc in the first scatter; this call handles the
+  #     insertionome and must come after the downstream scatter, since it
+  #     needs phased_sv_vcf / phased_small_variant_vcf.
   #############################################################
-
-  # expected_edit_jsons/exogenous_sequences_fastas must be pre-filtered
-  # (no None holes — WDL cannot interpolate Array[File?]) with a parallel
-  # *_owners array giving the declaring sample_id at the same index.
-  # Building both arrays from the same defined() check in the same scatter
-  # keeps indices aligned; filtering them independently would silently
-  # mis-attribute a payload to the wrong sample.
-  scatter (exo_idx in range(length(family.samples))) {
-    Array[File]   exogenous_edit_json_for_sample =
-      if defined(family.samples[exo_idx].expected_edit)
-      then [select_first([family.samples[exo_idx].expected_edit])]
-      else []
-    Array[String] exogenous_edit_owner_for_sample =
-      if defined(family.samples[exo_idx].expected_edit)
-      then [sample_id[exo_idx]]
-      else []
-    Array[File]   exogenous_sample_fasta_for_sample =
-      if defined(family.samples[exo_idx].exogenous_sequences_fasta)
-      then [select_first([family.samples[exo_idx].exogenous_sequences_fasta])]
-      else []
-    Array[String] exogenous_sample_fasta_owner_for_sample =
-      if defined(family.samples[exo_idx].exogenous_sequences_fasta)
-      then [sample_id[exo_idx]]
-      else []
-  }
-
-  Array[File]   exogenous_expected_edit_jsons  = flatten(exogenous_edit_json_for_sample)
-  Array[String] exogenous_expected_edit_owners = flatten(exogenous_edit_owner_for_sample)
-  Array[File]   exogenous_sample_fastas        = flatten(exogenous_sample_fasta_for_sample)
-  Array[String] exogenous_sample_fasta_owners  = flatten(exogenous_sample_fasta_owner_for_sample)
-
-  # ensembl_gff comes from the tertiary map, only guaranteed to exist when
-  # tertiary_map_file is supplied; gene annotation of genomic_other sites is
-  # optional, so fall back to unset instead of requiring it here.
-  File? exogenous_ensembl_gff =
-    if defined(tertiary_map_file)
-    then read_map(select_first([tertiary_map_file]))["ensembl_gff"]  # !FileCoercion
-    else None
-
-  # No-op rather than fail when the union query set would be empty: no
-  # expected_edit, no sample reagent FASTA, and no family-wide extra FASTA.
-  Boolean exogenous_union_nonempty =
-    length(exogenous_expected_edit_jsons) > 0
-    || length(exogenous_sample_fastas) > 0
-    || defined(exogenous_query_fasta)
 
   if (exogenous_search && exogenous_union_nonempty) {
     call ExogenousSearch.exogenous_search as run_exogenous_search {
       input:
-        sample_ids                 = sample_id,
-        phased_sv_vcf              = downstream.phased_sv_vcf,
-        phased_small_variant_vcf   = downstream.phased_small_variant_vcf,
-        offtarget_beds             = convert_offtarget_to_bed.offtarget_bed,
-        expected_edit_jsons        = exogenous_expected_edit_jsons,
-        expected_edit_owners       = exogenous_expected_edit_owners,
-        exogenous_sequences_fastas = exogenous_sample_fastas,
-        exogenous_sequences_owners = exogenous_sample_fasta_owners,
-        exogenous_query_fasta      = exogenous_query_fasta,
-        ensembl_gff                = exogenous_ensembl_gff,
-        ref_fasta                  = ref_map["fasta"],        # !FileCoercion
-        ref_fasta_index            = ref_map["fasta_index"],  # !FileCoercion
-        include_homology_arms      = exogenous_include_homology_arms,
-        min_query_bp               = exogenous_min_query_bp,
-        short_query_bp             = exogenous_short_query_bp,
-        short_max_mismatch         = exogenous_short_max_mismatch,
-        max_native_loci            = exogenous_max_native_loci,
-        min_hit_bp                 = exogenous_min_hit_bp,
-        min_identity               = exogenous_min_identity,
-        min_informative_bp         = exogenous_min_informative_bp,
-        min_informative_fraction   = exogenous_min_informative_fraction,
-        min_supporting_reads       = exogenous_min_supporting_reads,
-        on_target_window_bp        = exogenous_on_target_window_bp,
-        offtarget_window_bp        = exogenous_offtarget_window_bp,
-        runtime_attributes         = default_runtime_attributes
+        sample_ids                   = sample_id,
+        phased_sv_vcf                = downstream.phased_sv_vcf,
+        phased_small_variant_vcf     = downstream.phased_small_variant_vcf,
+        offtarget_beds               = convert_offtarget_to_bed.offtarget_bed,
+        expected_edit_jsons          = exogenous_expected_edit_jsons,
+        query_long_fasta             = select_first([exogenous_query_build.query_long_fasta]),
+        query_short_fasta            = select_first([exogenous_query_build.query_short_fasta]),
+        query_manifest_annotated_tsv = select_first([exogenous_query_build.query_manifest_annotated_tsv]),
+        query_native_loci_bed        = select_first([exogenous_query_build.query_native_loci_bed]),
+        query_informative_bed        = select_first([exogenous_query_build.query_informative_bed]),
+        ensembl_gff                  = exogenous_ensembl_gff,
+        min_query_bp                 = exogenous_min_query_bp,
+        short_max_mismatch           = exogenous_short_max_mismatch,
+        min_hit_bp                   = exogenous_min_hit_bp,
+        min_informative_bp           = exogenous_min_informative_bp,
+        min_identity                 = exogenous_min_identity,
+        min_supporting_reads         = exogenous_min_supporting_reads,
+        on_target_window_bp          = exogenous_on_target_window_bp,
+        offtarget_window_bp          = exogenous_offtarget_window_bp,
+        runtime_attributes           = default_runtime_attributes
     }
   }
 
@@ -1151,13 +1208,29 @@ workflow humanwgs_family {
     Array[File?] offtarget_csv        = guidescan_enumerate.offtarget_csv
     Array[File?] offtarget_bed        = convert_offtarget_to_bed.offtarget_bed
 
-    # Exogenous sequence search outputs (docs/exogenous-sequence-search.md)
+    # Exogenous sequence search outputs
+    # Run-wide query set
+    File?        exogenous_query_fasta_out           = exogenous_query_build.query_fasta
+    File?        exogenous_query_manifest_tsv        = exogenous_query_build.query_manifest_annotated_tsv
+    File?        exogenous_query_skipped_tsv         = exogenous_query_build.query_skipped_tsv
+    File?        exogenous_query_native_loci_bed     = exogenous_query_build.query_native_loci_bed
+    File?        exogenous_query_informative_bed     = exogenous_query_build.query_informative_bed
+
+    # Insertionome path
     Array[File]? exogenous_sites_tsv                 = run_exogenous_search.exogenous_sites_tsv
     Array[File]? exogenous_hits_tsv                  = run_exogenous_search.exogenous_hits_tsv
     Array[File]? exogenous_sites_bed                 = run_exogenous_search.exogenous_sites_bed
     Array[File]? exogenous_summary_tsv               = run_exogenous_search.exogenous_summary_tsv
     Array[File]? exogenous_insertionome_stats_tsv    = run_exogenous_search.insertionome_stats_tsv
-    File?        exogenous_query_manifest_tsv        = run_exogenous_search.exogenous_query_manifest_tsv
+
+    # Read path (from crispr_edit_qc's recruited-read partition)
+    Array[File?] exogenous_reads_sites_tsv           = crispr_edit_qc.exogenous_reads_sites_tsv
+    Array[File?] exogenous_reads_hits_tsv            = crispr_edit_qc.exogenous_reads_hits_tsv
+    Array[File?] exogenous_reads_sites_bed           = crispr_edit_qc.exogenous_reads_sites_bed
+    Array[File?] exogenous_reads_summary_tsv         = crispr_edit_qc.exogenous_reads_summary_tsv
+    Array[File?] exogenous_reads_site_members_tsv    = crispr_edit_qc.exogenous_reads_site_members_tsv
+    Array[File?] exogenous_read_anchors_tsv          = crispr_edit_qc.exogenous_read_anchors_tsv
+    Array[File?] exogenous_on_target_read_names      = crispr_edit_qc.exogenous_on_target_read_names
 
     # CNVpytor outputs
     Array[File] cnvpytor_pytor_file      = cnvpytor_plot.pytor_file
