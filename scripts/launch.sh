@@ -6,8 +6,7 @@
 #   Phase 1: Setup scripts in current shell (prepull images, create work dir)
 #   Phase 2: Input processing in SLURM job (copy/merge/strip files)
 #   Phase 3: Optional workflow execution (if --run flag provided)
-#
-# TODO: Phase 4: Automatic report generation after workflow completion
+#   Phase 4: Automatic HTML report generation after a successful workflow run
 
 # Usage:
 #   ./launch.sh <input_config_json> [options]
@@ -21,6 +20,7 @@
 #   --tmp-dir <path>     Apptainer temp directory (default: <work_dir>/miniwdl_tmp)
 #   --miniwdl-cfg <path> Custom miniwdl.cfg file (default: <repo_root>/miniwdl.cfg)
 #   --run                Start miniwdl workflow after input processing
+#   --skip-report        Skip automatic HTML report generation after --run completes
 #   --help               Show this help message
 
 set -euo pipefail
@@ -43,6 +43,7 @@ show_help() {
 	  --tmp-dir <path>     Apptainer temp directory (default: <work_dir>/miniwdl_tmp)
 	  --miniwdl-cfg <path> Custom miniwdl.cfg file (default: <repo_root>/miniwdl.cfg)
 	  --run                Start miniwdl workflow after input processing
+	  --skip-report        Skip automatic HTML report generation after --run completes
 	  --help               Show this help message
 
 	Example input_config_json format:
@@ -73,6 +74,7 @@ CACHE_DIR=""
 TMP_DIR=""
 MINIWDL_CFG=""
 RUN_WORKFLOW=false
+SKIP_REPORT=false
 
 if [[ $# -lt 1 ]]; then
     show_help >&2
@@ -104,6 +106,10 @@ while [[ $# -gt 0 ]]; do
             ;;
         --run)
             RUN_WORKFLOW=true
+            shift
+            ;;
+        --skip-report)
+            SKIP_REPORT=true
             shift
             ;;
         --help)
@@ -242,6 +248,28 @@ else
     apptainer build --fakeroot "$KK_SIF" "$REPO_ROOT/knock-knock.def"
 fi
 
+# Build the report-generator image the same way. hifi-wgs-editing-qc-report is a separate
+# repo (its own dev cadence + heavy bioinformatics deps) brought in as a submodule at
+# scripts/hifi-wgs-editing-qc-report/, with no published container either, so it's built
+# locally into the same shared singularity_cache like knock-knock above. This is invoked
+# directly with `apptainer exec` in Phase 4 below (not a WDL task), so it doesn't need
+# miniwdl's docker___<name>.sif resolution naming.
+REPORT_REPO="$REPO_ROOT/scripts/hifi-wgs-editing-qc-report"
+REPORT_SIF="$ACTUAL_CACHE_DIR/singularity_cache/report-generator.sif"
+if [[ "$SKIP_REPORT" == "true" ]]; then
+    echo "Report generation disabled (--skip-report)."
+elif [[ ! -f "$REPORT_REPO/hifi-wgs-qc-report.def" ]]; then
+    echo "WARNING: scripts/hifi-wgs-editing-qc-report submodule not initialized (missing hifi-wgs-qc-report.def)."
+    echo "  Run: git submodule update --init --recursive"
+    echo "  Skipping automatic report generation for this run. Use --skip-report to silence this warning."
+    SKIP_REPORT=true
+elif [[ -f "$REPORT_SIF" ]]; then
+    echo "report-generator image already exists: $REPORT_SIF"
+else
+    echo "Building report-generator image (no prebuilt container; this can take a while)..."
+    apptainer build --fakeroot "$REPORT_SIF" "$REPORT_REPO/hifi-wgs-qc-report.def"
+fi
+
 # Create work directory structure
 echo "Creating work directory structure..."
 mkdir -p "$WORK_DIR"/{inputs,outputs,logs}
@@ -340,7 +368,26 @@ if [[ "$RUN_WORKFLOW" == "true" ]]; then
     echo "NOTE: Make sure your conda environment with miniwdl is activated"
     echo ""
     cd "$REPO_ROOT"
-    bash "$WORK_DIR/run_workflow.sh"
+    if bash "$WORK_DIR/run_workflow.sh"; then
+        echo ""
+        echo "=== Phase 4: Report Generation ==="
+        if [[ "$SKIP_REPORT" == "true" ]]; then
+            echo "Report generation skipped."
+        else
+            echo "Generating HTML QC report..."
+            if apptainer exec --bind "$WORK_DIR" "$REPORT_SIF" \
+                python /app/generate_reports.py "$WORK_DIR/outputs/_LAST" \
+                -o "$WORK_DIR/reports" --verbose; then
+                echo "Report generated: $WORK_DIR/reports"
+            else
+                echo "WARNING: report generation failed; workflow outputs are still valid." >&2
+                echo "  Re-run manually: apptainer exec --bind $WORK_DIR $REPORT_SIF python /app/generate_reports.py $WORK_DIR/outputs/_LAST -o $WORK_DIR/reports" >&2
+            fi
+        fi
+    else
+        echo "Workflow run failed; no reports generated." >&2
+        exit 1
+    fi
 else
     echo "Workflow execution skipped (use --run flag to auto-start)"
     echo ""
