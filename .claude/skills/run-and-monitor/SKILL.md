@@ -200,26 +200,27 @@ scripts/archive.sh -d <run_dir> <archive_base_dir>   # -d: delete source outputs
 ```
 
 It copies `_LAST/out` + `_LAST/wdl` and the `inputs.json`/`outputs.json`/`error.json`/
-`workflow.log` metadata, and rewrites `expected_edit` paths in the copied `inputs.json` to
-relative (`./<file>.json`), keeping the original as `inputs.orig.json`. Confirm the archive
-base path with the user — there is no hardcoded default.
+`workflow.log` metadata, and rewrites **both** `inputs.json`'s `expected_edit` paths and
+`outputs.json`'s output paths to be relative to the archive dir (originals kept as
+`inputs.orig.json`/`outputs.orig.json`). Confirm the archive base path with the user — there is
+no hardcoded default.
 
-### Absolute paths break when outputs move — rebase them
+### Absolute paths break when outputs move manually — rebase them
 
-`outputs.json` records every output as an **absolute** path under the original
-`<work_dir>/outputs/<run>/out/...`. After archiving/moving, those paths no longer resolve.
-The stable part is everything from `/out/...` onward; reinterpret it relative to the new
-location. To consume a moved run, rebase the prefix:
+A **live, unarchived** `outputs.json` records every output as an **absolute** path under
+`<work_dir>/outputs/<run>/out/...`. If you (or a consumer) `cp`/`rsync` that dir somewhere new
+**without** going through `archive.sh`, those absolute paths no longer resolve. The stable part
+is everything from `/out/...` onward; reinterpret it relative to the new location:
 
 ```bash
-# original prefix (up to and including the run dir) -> new archive location
-sed 's|/orig/path/<work_dir>/outputs/_LAST|<archive_base>/<work_dir>|g' \
-    <archive_base>/<work_dir>/outputs.json > outputs.rebased.json
-# or, in code: strip everything through ".../out/" and join onto <archive>/.../out/
+# original prefix (up to and including the run dir) -> new location
+sed 's|/orig/path/<work_dir>/outputs/_LAST|<new_base>/<work_dir>|g' \
+    <new_base>/<work_dir>/outputs.json > outputs.rebased.json
+# or, in code: strip everything through ".../out/" and join onto <new_base>/.../out/
 ```
 
-When pointing the downstream report repo (or any consumer) at an archived run, use the
-rebased paths — the raw `outputs.json` from a moved run will have dangling absolute paths.
+**Prefer `archive.sh` over a manual copy** — it does this rewrite for you, so the archive is
+self-contained and needs no rebasing (see `--rewrite-base-path` note below).
 
 ## Generating the HTML QC report
 
@@ -232,20 +233,21 @@ it yourself unless asked.
 Once the user has activated that repo's environment, report generation is:
 
 ```bash
-python generate_reports.py \
-    /data/wgs_pipeline_output \
-    -o /data/qc_reports \
-    --rewrite-base-path /mnt/shared/data \
-    --verbose
+python generate_reports.py /data/wgs_pipeline_output -o /data/qc_reports --verbose
 ```
 
-- First positional arg: the pipeline output dir (a `launch.sh` work dir, or an archived run —
-  anything containing `outputs.json`/`out/`).
+- First positional arg: the pipeline output dir — an `archive.sh` output (recommended for a
+  finished run), or a live `launch.sh` work dir's `outputs/_LAST` (anything containing
+  `outputs.json`/`out/`).
 - `-o`: report output directory.
-- `--rewrite-base-path`: rewrites the absolute paths recorded in `outputs.json` to a new base —
-  the same path-rebasing problem as above (archived/moved runs have dangling absolute paths).
-  Point it at wherever the pipeline output actually lives relative to where
-  `generate_reports.py` is running (e.g. a different mount point than the original HPC path).
+- **`--rewrite-base-path` is usually NOT needed anymore.** `archive.sh` already rewrites
+  `outputs.json` to relative paths at archive time, and a live `outputs/_LAST` dir's absolute
+  paths are already correct in place. Only pass `--rewrite-base-path <path>` if someone manually
+  `cp`/`rsync`'d a pipeline output dir to a new location **without** going through `archive.sh` —
+  then it rebases the stale absolute paths onto `<path>`. If you hit path-not-found errors
+  reading outputs from an old archive, it may predate this rewrite — check whether
+  `outputs.orig.json` exists alongside `outputs.json` (archives from before this change won't
+  have one) and fall back to `--rewrite-base-path` in that case.
 - The resulting `-o` directory is static HTML/assets — it can be downloaded and opened directly
   in a browser, no server needed.
 
