@@ -22,7 +22,7 @@ task build_union_query_fasta {
     exogenous_sequences_owners: "Sample id owning each entry of exogenous_sequences_fastas, same length/order"
     exogenous_query_fasta: "Family-wide extra query FASTA (lab vector panel, mycoplasma, etc.); declared_for_samples = '*' (all samples)"
     include_homology_arms: "Include left_ha/right_ha as class=homology_arm queries (informational only; set false to drop entirely)"
-    min_query_bp: "Hard floor on query length (bp); shorter queries fail the task with an explicit list (§3.5 second line of defense)"
+    min_query_bp: "Floor on query length (bp); design-derived queries (payload_components, homology arms, donor context) shorter than this are dropped with a warning and listed in query_skipped_tsv, since they are not independently searchable. User-supplied FASTAs are still hard-rejected below this length at staging time (§3.5)"
     short_query_bp: "At or below this length (bp), a query is routed to the blastn-short engine (§2.6) instead of minimap2"
   }
 
@@ -73,14 +73,17 @@ CLASS_DEFAULT_CONCERN = {
 
 # by_seq: uppercase sequence -> record dict
 by_seq = {}
-rejected = []  # (name, length) below min_query_bp
+skipped = []  # (name, length, source) below min_query_bp — logged, not fatal
 
 def add_record(name, seq, klass, concern, source, description, owner_sample):
     seq = seq.strip().upper()
     if not seq:
         return
     if len(seq) < MIN_QUERY_BP:
-        rejected.append((name, len(seq)))
+        # Auto-harvested design parts are commonly annotated below the length floor
+        # (linkers, protease sites); not independently searchable, so warn and drop
+        # rather than fail. User FASTAs are still hard-rejected, at staging time.
+        skipped.append((name, len(seq), source))
         return
     key = seq
     if key in by_seq:
@@ -194,11 +197,14 @@ if extra_fasta:
         add_record(f"extra__{klass}__{name}", seq, klass, concern,
                    'extra_fasta', descr, '*')
 
-# ── 5. Reject queries below the length floor (second line of defense) ────────
-if rejected:
-    msg = "; ".join(f"{n} ({l} bp)" for n, l in rejected)
-    sys.exit(f"[build_union_query_fasta] FAILED: {len(rejected)} query record(s) below "
-              f"min_query_bp={MIN_QUERY_BP}: {msg}")
+# ── 5. Log queries dropped below the length floor ─────────────────────────────
+with open("query_skipped.tsv", 'w') as f:
+    f.write("name\tlength\tsource\treason\n")
+    for name, length, source in skipped:
+        print(f"[build_union_query_fasta] WARNING: dropped '{name}' ({length} bp, "
+              f"source={source}) — below min_query_bp={MIN_QUERY_BP}, not searchable",
+              file=sys.stderr)
+        f.write(f"{name}\t{length}\t{source}\tbelow_min_query_bp\n")
 
 # ── 6. Assign stable query_ids, write FASTAs + manifest ──────────────────────
 seen_ids = set()
@@ -251,6 +257,7 @@ PYEOF
     File query_long_fasta     = "query_long.fasta"
     File query_short_fasta    = "query_short.fasta"
     File query_manifest_tsv   = "query_manifest.tsv"
+    File query_skipped_tsv    = "query_skipped.tsv"
   }
 
   runtime {
@@ -1344,6 +1351,7 @@ workflow exogenous_search {
 
   output {
     File query_fasta                       = build_union_query_fasta.query_fasta
+    File exogenous_query_skipped_tsv       = build_union_query_fasta.query_skipped_tsv
     File exogenous_query_manifest_tsv      = merge_self_homology.query_manifest_annotated_tsv
     File exogenous_query_native_loci_bed   = merge_self_homology.query_native_loci_bed
     File exogenous_query_informative_bed   = merge_self_homology.query_informative_bed

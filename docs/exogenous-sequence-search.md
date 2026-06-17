@@ -129,7 +129,7 @@ engine, and that choice is made once, in the query manifest, not per-task:
 
 | Query length | Engine | Match criterion | Notes |
 |---|---|---|---|
-| < `min_query_bp` (default 25) | none | rejected at config time | error, not a warning |
+| < `min_query_bp` (default 25) | none | dropped | design-derived: warning, task continues (§3.5); user-supplied: rejected at config time |
 | 25 – `short_query_bp` (default 150) | `blastn -task blastn-short` (already in the blast container) | edit distance ≤ `short_max_mismatch` (default 2), no gaps, ≥ 90% of query length aligned | not sent to minimap2 at all |
 | ≥ 150 bp | minimap2 recruit → blastn refine | existing `min_identity` / `min_hit_bp` | the normal path |
 
@@ -293,6 +293,17 @@ while staging: non-empty, parseable, unique record names, ACGTN only, and every 
 short-query tier is deferred, the same check rejects anything below `exogenous_short_query_bp` with
 a message that says so explicitly rather than silently dropping the record.
 
+This hard check is deliberately scoped to **user-supplied** FASTAs only (`Sample.exogenous_sequences_fasta`,
+`exogenous_query_fasta`): a human curated that file, so a sequence too short to search is a mistake
+worth surfacing before the run starts. **Design-derived** queries — `payload_components`,
+`homology_arm`, and `donor_context_before`/`_after` harvested automatically from the
+`expected_edit` JSON — are treated differently: GenBank-style annotations routinely include
+sub-25bp features (linkers, protease sites, tag junctions) that are real and worth keeping in the
+design record even though they are not independently searchable. `build_union_query_fasta` drops
+these below `min_query_bp` with a warning rather than failing the task, and lists them in
+`exogenous_query_skipped_tsv` (name, length, source) so the report and the user can see what was
+excluded without the run aborting over an annotation granularity choice.
+
 ## 4. Implementation
 
 ### 4.0 Fusing with the existing minimap2 step
@@ -387,8 +398,10 @@ Emits:
   chain downstream of it need no change.
 - `query_manifest.tsv`: `query_id, name, class, concern, length, engine, declared_for_samples,
   source, description`, where `engine` is `minimap2` or `blastn_short` per the §2.6 length tiers.
-- Rejects queries below `min_query_bp` with a task failure listing them; this is the second line of
-  defense after the config-time check in §3.5.
+- Drops design-derived queries below `min_query_bp` with a warning, listing them in
+  `query_skipped.tsv` (`name, length, source, reason`) rather than failing the task (§3.5).
+  User-supplied sequences below the floor are already rejected at the config-time check in §3.5
+  and never reach this task.
 
 Cheap; 2 cpu / 4 GB. Also parses FASTA header attributes (§3.2).
 
@@ -533,6 +546,7 @@ Family level:
 | Output | Content |
 |---|---|
 | `exogenous_query_manifest_tsv` | every query with class, concern, informative fraction, native loci count, `low_discrimination` |
+| `exogenous_query_skipped_tsv` | design-derived queries dropped below `min_query_bp` (name, length, source) — not a failure, for visibility |
 | `exogenous_family_sites_tsv` | all samples' sites with cross-sample support columns |
 | `stat_exogenous_called_site_count` | per sample, headline number |
 | `stat_exogenous_critical_site_count` | per sample |
@@ -571,6 +585,7 @@ Add to the outputs table in that repo's `CLAUDE.md`:
 | `humanwgs_family.exogenous_summary_tsv` | per-sample counts by concern and locus class |
 | `humanwgs_family.exogenous_supporting_reads_fasta` | supporting reads per called site |
 | `humanwgs_family.exogenous_query_manifest_tsv` | query set with class, informative fraction, native loci |
+| `humanwgs_family.exogenous_query_skipped_tsv` | design-derived queries dropped below `min_query_bp`, for the query set panel's transparency note |
 | `humanwgs_family.exogenous_family_sites_tsv` | all-sample site table with cross-sample support |
 | `humanwgs_family.stat_exogenous_called_site_count` | called (non-trace) site count |
 | `humanwgs_family.stat_exogenous_critical_site_count` | critical-concern site count |
