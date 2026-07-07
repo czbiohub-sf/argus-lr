@@ -4,7 +4,7 @@ From: debian:bookworm-slim
 %labels
     Author knock-knock-local
     Version 0.8.2
-    Description "knock-knock genome editing analysis tool (hits from PyPI)"
+    Description "knock-knock genome editing analysis tool (hits pinned from git)"
     Source https://github.com/jeffhussmann/knock-knock
 
 %environment
@@ -43,8 +43,10 @@ From: debian:bookworm-slim
     # Upgrade pip
     pip install --upgrade pip
 
+    # Install hits from git, pinned to its current tip, instead of PyPI to match knock-knock.
+    pip install git+https://github.com/jeffhussmann/hits.git@e221869
+
     pip install \
-        "hits>=0.5.1" \
         anndata \
         "biopython>=1.86" \
         "bokeh>=2.4.2" \
@@ -89,8 +91,8 @@ print(f'PASS: hits {hits.__version__}')
     knock-knock: genome editing outcome analysis tool
     https://github.com/jeffhussmann/knock-knock
 
-    This container installs the 'hits' dependency from PyPI rather than bioconda,
-    working around a known issue with the bioconda-packaged hits version.
+    This container installs the 'hits' dependency from git:
+    knock-knock's dev branch tracks hits' git master, out of sync with PyPI.
 
     Basic usage:
         apptainer exec knock-knock.sif knock-knock --help
