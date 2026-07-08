@@ -1,6 +1,6 @@
 ---
 name: run-and-monitor
-description: Launch a HiFi WGS CRISPR edit-QC family run via launch.sh, monitor logs without drowning in them, and triage failures — deciding when a failed task is safe to auto-resubmit (container-copy thundering herd) versus when it needs human reconfiguration (OOM, time limit, real command errors). Use when running or debugging a workflow.
+description: Launch a HiFi WGS CRISPR edit-QC family run via launch.sh, monitor logs without drowning in them, triage failures — deciding when a failed task is safe to auto-resubmit (container-copy thundering herd) versus when it needs human reconfiguration (OOM, time limit, real command errors) — and generate the downstream HTML QC report. Use when running, debugging, or reporting on a workflow.
 ---
 
 # Run and monitor an edit-QC workflow
@@ -213,3 +213,34 @@ sed 's|/orig/path/<work_dir>/outputs/_LAST|<archive_base>/<work_dir>|g' \
 
 When pointing the downstream report repo (or any consumer) at an archived run, use the
 rebased paths — the raw `outputs.json` from a moved run will have dangling absolute paths.
+
+## Generating the HTML QC report
+
+Report generation is a **separate repository**,
+[`hifi-wgs-editing-qc-report`](https://github.com/czbiohub-sf/hifi-wgs-editing-qc-report) —
+not part of this repo, and not invoked by `launch.sh`/`archive.sh`. The user must have it
+cloned and its own environment installed/activated separately; don't try to install or clone
+it yourself unless asked.
+
+Once the user has activated that repo's environment, report generation is:
+
+```bash
+python generate_reports.py \
+    /data/wgs_pipeline_output \
+    -o /data/qc_reports \
+    --rewrite-base-path /mnt/shared/data \
+    --verbose
+```
+
+- First positional arg: the pipeline output dir (a `launch.sh` work dir, or an archived run —
+  anything containing `outputs.json`/`out/`).
+- `-o`: report output directory.
+- `--rewrite-base-path`: rewrites the absolute paths recorded in `outputs.json` to a new base —
+  the same path-rebasing problem as above (archived/moved runs have dangling absolute paths).
+  Point it at wherever the pipeline output actually lives relative to where
+  `generate_reports.py` is running (e.g. a different mount point than the original HPC path).
+- The resulting `-o` directory is static HTML/assets — it can be downloaded and opened directly
+  in a browser, no server needed.
+
+This repo's schema/output-key changes can lag or outpace the report repo's expectations — see
+project memory `project_report_updates_pending` if reports fail to parse a run's outputs.

@@ -126,5 +126,7 @@ After pulling, container image pins or reference versions may have changed — r
 - **`prepare-edit-inputs`** — build & validate a run's input config and expected-edit JSONs
   (GenBank conversion, ref-map placeholder fixes, dbNSFP licensing, assembly reuse). Invoke
   whenever a user is setting up a new run or preparing input data.
-- **`run-and-monitor`** — launch via `launch.sh`, monitor logs sanely, and triage failures
-  (when to auto-resubmit vs escalate). Invoke when running or debugging a workflow.
+- **`run-and-monitor`** — launch via `launch.sh`, monitor logs sanely, triage failures
+  (when to auto-resubmit vs escalate), and generate the HTML QC report via the separate
+  `hifi-wgs-editing-qc-report` repo's `generate_reports.py`. Invoke when running, debugging,
+  or reporting on a workflow.
