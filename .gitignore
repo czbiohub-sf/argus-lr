@@ -2,6 +2,7 @@ inputs.test_data*.json
 .wdltest*
 my_inputs
 
+*_run/
 wgs_backlog
 glnexus-test
 6tf_ipsc_wt

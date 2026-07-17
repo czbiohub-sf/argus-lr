@@ -55,7 +55,7 @@
                   "INS",
                   "DEL"
                 ],
-                "description": "expected edit type: SNV for single-base mutation.  INS for large insertions, DEL for large deletions"
+                "description": "expected edit type: SNV for single-base mutation.  INS for large insertions, DEL for large deletions.  NOTE: only large INS knock-ins are supported.  SNV and DEL are accepted by the schema but are NOT SUPPORTED."
               },
               "strand": {
                 "enum": [

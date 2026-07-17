@@ -12,12 +12,6 @@
       "description": "",
       "tasks": {}
     },
-    "workflows/singleton.wdl": {
-      "key": "workflows/singleton.wdl",
-      "name": "",
-      "description": "",
-      "tasks": {}
-    },
     "workflows/downstream/downstream.wdl": {
       "key": "workflows/downstream/downstream.wdl",
       "name": "",
