@@ -121,6 +121,21 @@ After pulling, container image pins or reference versions may have changed — r
 `scripts/create_image_manifest.sh` (launch.sh does this automatically) and check whether
 `scripts/setup.sh` needs re-running for new reference files.
 
+## Common failure: missing submodule
+
+If a run immediately errors on an import like:
+
+```
+(workflows/family.wdl Ln 3 Col 1) Failed to import wdl-common/wdl/workflows/backend_configuration/backend_configuration.wdl
+[Errno 2] No such file or directory: 'wdl-common/wdl/workflows/backend_configuration/backend_configuration.wdl'
+```
+
+the `workflows/wdl-common` submodule isn't checked out. Fix with:
+
+```bash
+git submodule update --init --recursive
+```
+
 ## Skills
 
 - **`prepare-edit-inputs`** — build & validate a run's input config and expected-edit JSONs

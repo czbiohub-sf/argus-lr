@@ -13,8 +13,8 @@ Instructions for running the HiFi WGS CRISPR Edit QC pipeline on the Biohub HPC 
 ### 1. Clone repository with submodules
 
 ```bash
-git clone --recurse-submodules --depth=1 \
-  https://github.com/yttria-aniseia/HiFi-human-WGS-editing-QC-WDL.git
+git clone --recurse-submodules \
+  https://github.com/czbiohub-sf/HiFi-human-WGS-editing-QC-WDL.git
 cd HiFi-human-WGS-editing-QC-WDL
 ```
 

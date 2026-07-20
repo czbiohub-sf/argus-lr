@@ -32,8 +32,8 @@ The workflow analyzes human PacBio HiFi whole genome sequencing data and include
 This fork uses git submodules for common tasks. To clone the repository with submodules:
 
 ```bash
-git clone --recurse-submodules --depth=1 \
-  https://github.com/yttria-aniseia/HiFi-human-WGS-editing-QC-WDL.git
+git clone --recurse-submodules \
+  https://github.com/czbiohub-sf/HiFi-human-WGS-editing-QC-WDL.git
 ```
 
 **For biohub-specific setup instructions** including conda environment setup, reference data download, and running the pipeline, see [docs/biohub-setup.md](docs/biohub-setup.md).
