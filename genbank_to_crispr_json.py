@@ -24,10 +24,33 @@ import urllib.request
 import urllib.error
 
 
+# Shared with validate_genbank.py -- keep both in sync with
+# docs/genbank-annotation-requirements.md (sections 3-5).
+LEFT_HA_PATTERNS = [r"5['’']?[\s_]*(homology|ha)", r"left\s+ha\b", r"left\s+homology\s+arm"]
+RIGHT_HA_PATTERNS = [r"3['’']?[\s_]*(homology|ha)", r"right\s+ha\b", r"right\s+homology\s+arm"]
+PAYLOAD_PATTERNS = [r"^payload$"]
+
+# Requirements doc 3.3 / 5.3: primer annotations must never be mistaken for HA/Payload
+# just because their label text contains a substring like "5'HA".
+EXCLUDED_HA_PAYLOAD_TYPES = {"primer", "primer_bind"}
+
+# Requirements doc 5.1: payload sub-components typed as one of these are tolerated
+# in addition to the canonical misc_feature.
+ACCEPTED_PAYLOAD_COMPONENT_TYPES = {"misc_feature", "CDS", "protein linker", "payload"}
+
+# Requirements doc 4.2 / 5.2: sub-components shorter than this are almost always
+# point-mutation markers, not real payload components.
+MIN_PAYLOAD_COMPONENT_LENGTH = 5
+
+
 def find_feature_by_label(features: List[SeqFeature], patterns: List[str],
                           feature_name: str) -> Optional[SeqFeature]:
     """
     Find a feature by matching its label against a list of patterns (case-insensitive).
+
+    Skips features typed "primer"/"primer_bind" (requirements doc 3.3) so a primer
+    whose name happens to contain "5'HA"/"Payload" etc. is never mistaken for the
+    real feature.
 
     Args:
         features: List of SeqFeature objects from the GenBank record
@@ -38,6 +61,8 @@ def find_feature_by_label(features: List[SeqFeature], patterns: List[str],
         The matching SeqFeature or None if not found
     """
     for feature in features:
+        if feature.type in EXCLUDED_HA_PAYLOAD_TYPES:
+            continue
         if 'label' in feature.qualifiers:
             label = feature.qualifiers['label'][0]
             for pattern in patterns:
@@ -56,6 +81,11 @@ def find_payload_components(features: List[SeqFeature], record, payload_start: i
     """
     Find all sub-features within the payload region.
 
+    Per requirements doc section 5: components typed misc_feature/CDS/protein linker/
+    payload are accepted; anything shorter than MIN_PAYLOAD_COMPONENT_LENGTH or typed
+    something else is excluded. Every inclusion/exclusion based on type or length is
+    reported on stderr so a lenient pass never silently drops data.
+
     Args:
         features: List of all SeqFeature objects
         record: The SeqRecord object containing the sequence
@@ -65,40 +95,52 @@ def find_payload_components(features: List[SeqFeature], record, payload_start: i
     Returns:
         List of NamedSequence dicts with 'name' and 'seq' keys
     """
-    components = []
+    candidates = []  # (start, name, feature)
 
     for feature in features:
-        # Skip the payload feature itself
-        if 'label' in feature.qualifiers:
-            label = feature.qualifiers['label'][0]
-            if re.search(r'^payload$', label, re.IGNORECASE):
-                continue
+        if 'label' not in feature.qualifiers:
+            continue
+        label = feature.qualifiers['label'][0]
 
-        # Check if feature is within payload region
+        # Skip the payload feature itself
+        if re.search(r'^payload$', label, re.IGNORECASE):
+            continue
+
         feat_start = int(feature.location.start)
         feat_end = int(feature.location.end)
 
         # Feature must be completely contained within payload
-        if feat_start >= payload_start and feat_end <= payload_end:
-            if 'label' in feature.qualifiers:
-                name = feature.qualifiers['label'][0]
-                # Only process misc_feature types, skip CDS
-                if feature.type == 'misc_feature':
-                    # Get the sequence
-                    seq = str(feature.extract(record.seq))
+        if feat_start < payload_start or feat_end > payload_end:
+            continue
 
-                    components.append({
-                        'name': name,
-                        'seq': seq
-                    })
+        length = feat_end - feat_start
+        if length < MIN_PAYLOAD_COMPONENT_LENGTH:
+            print(f"Warning: excluding payload sub-feature '{label}' "
+                  f"({length}bp, type={feature.type}) - shorter than "
+                  f"{MIN_PAYLOAD_COMPONENT_LENGTH}bp, likely a mutation marker",
+                  file=sys.stderr)
+            continue
 
-    # Sort by start position to maintain order
-    components.sort(key=lambda x: int(features[
-        [i for i, f in enumerate(features)
-         if f.qualifiers.get('label', [''])[0] == x['name']][0]
-    ].location.start))
+        if feature.type not in ACCEPTED_PAYLOAD_COMPONENT_TYPES:
+            print(f"Warning: excluding payload sub-feature '{label}' "
+                  f"- unrecognized type '{feature.type}' "
+                  f"(accepted: {sorted(ACCEPTED_PAYLOAD_COMPONENT_TYPES)})",
+                  file=sys.stderr)
+            continue
 
-    return components
+        if feature.type != 'misc_feature':
+            print(f"Warning: including payload sub-feature '{label}' "
+                  f"despite non-standard type '{feature.type}' "
+                  f"(expected misc_feature)", file=sys.stderr)
+
+        candidates.append((feat_start, label, feature))
+
+    candidates.sort(key=lambda c: c[0])
+
+    return [
+        {'name': name, 'seq': str(feature.extract(record.seq))}
+        for _, name, feature in candidates
+    ]
 
 
 def fetch_gene_location(transcript_id: str) -> Dict[str, any]:
@@ -195,24 +237,21 @@ def parse_genbank_to_crispr_json(genbank_path: str, edit_id: str,
     features = list(record.features)
 
     # Find left homology arm
-    left_ha_patterns = [r"5['\u2019\u0027]?[\s_]*(homology|ha)", r"left\s+ha\b", r"left\s+homology\s+arm"]
-    left_ha_feature = find_feature_by_label(features, left_ha_patterns, "left homology arm")
+    left_ha_feature = find_feature_by_label(features, LEFT_HA_PATTERNS, "left homology arm")
     if not left_ha_feature:
         print("Error: Could not find left homology arm feature", file=sys.stderr)
         print("  Expected label matching: 5' Homology, Left HA, or Left Homology Arm", file=sys.stderr)
         sys.exit(1)
 
     # Find right homology arm
-    right_ha_patterns = [r"3['\u2019\u0027]?[\s_]*(homology|ha)", r"right\s+ha\b", r"right\s+homology\s+arm"]
-    right_ha_feature = find_feature_by_label(features, right_ha_patterns, "right homology arm")
+    right_ha_feature = find_feature_by_label(features, RIGHT_HA_PATTERNS, "right homology arm")
     if not right_ha_feature:
         print("Error: Could not find right homology arm feature", file=sys.stderr)
         print("  Expected label matching: 3' Homology, Right HA, or Right Homology Arm", file=sys.stderr)
         sys.exit(1)
 
     # Find payload
-    payload_patterns = [r"^payload$"]
-    payload_feature = find_feature_by_label(features, payload_patterns, "payload")
+    payload_feature = find_feature_by_label(features, PAYLOAD_PATTERNS, "payload")
     if not payload_feature:
         print("Error: Could not find payload feature", file=sys.stderr)
         print("  Expected label: Payload", file=sys.stderr)
