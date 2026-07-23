@@ -34,9 +34,11 @@ PAYLOAD_PATTERNS = [r"^payload$"]
 # just because their label text contains a substring like "5'HA".
 EXCLUDED_HA_PAYLOAD_TYPES = {"primer", "primer_bind"}
 
-# Requirements doc 5.1: payload sub-components typed as one of these are tolerated
-# in addition to the canonical misc_feature.
-ACCEPTED_PAYLOAD_COMPONENT_TYPES = {"misc_feature", "CDS", "protein linker", "payload"}
+# Requirements doc 2 / 5.1: payload sub-components typed as one of these are accepted.
+# misc_feature/CDS are the preferred types (doc 2) and never warn; the rest are
+# tolerated but trigger a warning per doc 4.3.
+PREFERRED_PAYLOAD_COMPONENT_TYPES = {"misc_feature", "CDS"}
+ACCEPTED_PAYLOAD_COMPONENT_TYPES = PREFERRED_PAYLOAD_COMPONENT_TYPES | {"protein linker", "payload"}
 
 # Requirements doc 4.2 / 5.2: sub-components shorter than this are almost always
 # point-mutation markers, not real payload components.
@@ -128,10 +130,10 @@ def find_payload_components(features: List[SeqFeature], record, payload_start: i
                   file=sys.stderr)
             continue
 
-        if feature.type != 'misc_feature':
+        if feature.type not in PREFERRED_PAYLOAD_COMPONENT_TYPES:
             print(f"Warning: including payload sub-feature '{label}' "
                   f"despite non-standard type '{feature.type}' "
-                  f"(expected misc_feature)", file=sys.stderr)
+                  f"(expected misc_feature or CDS)", file=sys.stderr)
 
         candidates.append((feat_start, label, feature))
 

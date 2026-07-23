@@ -12,8 +12,8 @@
 |------+---------------+--------------+-------------|
 |Left HA|MUST match (case-insensitive) one of \ 5' Homology Arm \ 5’HA \ Left HA | MUST be misc_feature | MUST occur exactly once |
 |Right HA|MUST match (case-insensitive) one of \ 3' Homology Arm \ 3’HA \ Right HA | MUST be misc_feature | MUST occur exactly once |
-|Payload|MUST be labeled exactly “Payload” (case-insensitive)|MUST be misc_feature|MUST occur exactly once|
-|optional payload sub-components (tags, linkers, fluorophores, etc.)|Any label pattern not interfering with other limited parts \ MUST NOT match label patterns used by other required features|SHOULD be misc_feature|MAY contain any number of annotations nested inside the Payload annotation|
+|Payload|MUST be labeled exactly “Payload” (case-insensitive)|MUST be misc_feature or CDS|MUST occur exactly once|
+|optional payload sub-components (tags, linkers, fluorophores, etc.)|Any label pattern not interfering with other limited parts \ MUST NOT match label patterns used by other required features|SHOULD be misc_feature or CDS|MAY contain any number of annotations nested inside the Payload annotation|
 
 # 3. Hard requirements (validation error)
   1. The file MUST contain exactly one feature matching each of:
@@ -31,7 +31,7 @@
   1. HA features SHOULD be at least 250bp.
   2. Payload sub-components SHOULD be at least 5bp.
     a. Non-required annotations including Payload sub-components MAY be shorter than 60bp. Analysis MAY skip aligning optional annotations shorter than 60bp.
-  3. Payload sub-components typed other than misc_feature (e.g. “CDS”, “protein linker”, “payload”) SHOULD trigger a warning identifying exactly which components will be included/excluded, even if tolerated.
+  3. Payload sub-components typed other than misc_feature or CDS (e.g. “protein linker”, “payload”) SHOULD trigger a warning identifying exactly which components will be included/excluded, even if tolerated.
 
 # 5. Converter leniency 
   1. Converter SHOULD accept Payload sub-components typed “CDS”/”protein linker”/”payload”

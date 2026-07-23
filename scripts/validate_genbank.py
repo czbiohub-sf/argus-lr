@@ -26,6 +26,7 @@ from genbank_to_crispr_json import (
     PAYLOAD_PATTERNS,
     EXCLUDED_HA_PAYLOAD_TYPES,
     ACCEPTED_PAYLOAD_COMPONENT_TYPES,
+    PREFERRED_PAYLOAD_COMPONENT_TYPES,
     MIN_PAYLOAD_COMPONENT_LENGTH,
 )
 
@@ -108,7 +109,7 @@ def validate_file(path: str) -> Tuple[List[str], List[str], List[str]]:
         if lha_end > payload_start:
             errors.append(
                 f"left HA must end at or before payload start and must not overlap it "
-                f"(requirements 3.4/3.5): left HA ends at {lha_end}, payload starts at {payload_start}"
+                f"(requirements 3.4/3.4.a): left HA ends at {lha_end}, payload starts at {payload_start}"
             )
 
     if right_ha and payload:
@@ -117,7 +118,7 @@ def validate_file(path: str) -> Tuple[List[str], List[str], List[str]]:
         if payload_end > rha_start:
             errors.append(
                 f"payload must end at or before right HA start and must not overlap it "
-                f"(requirements 3.6/3.7): payload ends at {payload_end}, right HA starts at {rha_start}"
+                f"(requirements 3.6/3.6.a): payload ends at {payload_end}, right HA starts at {rha_start}"
             )
 
     for name, ha in (("left HA", left_ha), ("right HA", right_ha)):
@@ -152,24 +153,42 @@ def validate_file(path: str) -> Tuple[List[str], List[str], List[str]]:
             elif length < MIN_ALIGNABLE_COMPONENT_LENGTH:
                 notes.append(
                     f"payload sub-component {describe(feature)} is shorter than "
-                    f"{MIN_ALIGNABLE_COMPONENT_LENGTH}bp (requirements 4.3) - analysis may skip "
+                    f"{MIN_ALIGNABLE_COMPONENT_LENGTH}bp (requirements 4.2.a) - analysis may skip "
                     f"aligning it"
                 )
 
-            if feature.type != 'misc_feature':
+            if feature.type not in PREFERRED_PAYLOAD_COMPONENT_TYPES:
                 if feature.type in ACCEPTED_PAYLOAD_COMPONENT_TYPES and length >= MIN_PAYLOAD_COMPONENT_LENGTH:
                     warnings.append(
                         f"payload sub-component {describe(feature)} is typed '{feature.type}', "
-                        f"not misc_feature (requirements 4.4) - the converter will include it "
+                        f"not misc_feature or CDS (requirements 4.3) - the converter will include it "
                         f"but annotation should be fixed"
                     )
                 elif length >= MIN_PAYLOAD_COMPONENT_LENGTH:
                     warnings.append(
                         f"payload sub-component {describe(feature)} has an unrecognized type "
-                        f"'{feature.type}' (requirements 4.4) - the converter will EXCLUDE it"
+                        f"'{feature.type}' (requirements 4.3) - the converter will EXCLUDE it"
                     )
 
     return errors, warnings, notes
+
+
+USE_COLOR = sys.stderr.isatty()
+
+_COLORS = {
+    'red': '\033[31m',
+    'yellow': '\033[33m',
+    'green': '\033[32m',
+    'cyan': '\033[36m',
+    'bold': '\033[1m',
+    'reset': '\033[0m',
+}
+
+
+def _c(text: str, *styles: str) -> str:
+    if not USE_COLOR:
+        return text
+    return ''.join(_COLORS[s] for s in styles) + text + _COLORS['reset']
 
 
 def main():
@@ -184,17 +203,19 @@ def main():
         matched = sorted(glob.glob(p))
         files.extend(matched if matched else [p])
 
+    status_colors = {'FAIL': ('red', 'bold'), 'WARN': ('yellow', 'bold'), 'PASS': ('green', 'bold')}
+
     any_errors = False
     for path in files:
         errors, warnings, notes = validate_file(path)
         status = "FAIL" if errors else ("WARN" if warnings else "PASS")
-        print(f"=== {path}: {status} ===")
+        print(f"=== {path}: {_c(status, *status_colors[status])} ===", file=sys.stderr)
         for e in errors:
-            print(f"  ERROR: {e}")
+            print(f"  {_c('ERROR', 'red', 'bold')}: {e}", file=sys.stderr)
         for w in warnings:
-            print(f"  WARNING: {w}")
+            print(f"  {_c('WARNING', 'yellow')}: {w}", file=sys.stderr)
         for n in notes:
-            print(f"  NOTE: {n}")
+            print(f"  {_c('NOTE', 'cyan')}: {n}", file=sys.stderr)
         if errors:
             any_errors = True
 
