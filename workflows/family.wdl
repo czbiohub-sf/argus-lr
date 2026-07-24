@@ -535,8 +535,11 @@ workflow humanwgs_family {
       vep_cache           = somatic_map["vep_cache"],                           # !FileCoercion
       ref_fasta           = ref_map["fasta"],
       ref_fasta_index     = ref_map["fasta_index"],
-      dbnsfp_file         = somatic_map["dbnsfp_file"],                         # !FileCoercion
-      dbnsfp_file_index   = somatic_map["dbnsfp_file_index"],                   # !FileCoercion
+      # dbNSFP is license-gated and may be absent (blank map entry); pass None
+      # rather than coercing an empty string, so annotation skips LoF-dependent
+      # scoring (incl. BCOR loss-of-function) instead of failing on a missing file.
+      dbnsfp_file         = if somatic_map["dbnsfp_file"] != "" then somatic_map["dbnsfp_file"] else None,             # !FileCoercion
+      dbnsfp_file_index   = if somatic_map["dbnsfp_file_index"] != "" then somatic_map["dbnsfp_file_index"] else None, # !FileCoercion
       clinvar_vcf         = somatic_map["clinvar_vcf"],                         # !FileCoercion
       clinvar_vcf_index   = somatic_map["clinvar_vcf_index"],                   # !FileCoercion
       threads             = 16

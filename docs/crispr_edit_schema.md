@@ -1,6 +1,6 @@
 # CRISPR Edit JSON Schema
 
-Expected edit files describe anticipated genomic changes from CRISPR experiments. These files are provided per edited sample via the `expected_edits` field in the sample struct.
+Expected edit files describe anticipated genomic changes from CRISPR experiments. These files are provided per edited sample via the `expected_edit` field in the sample struct.
 
 ## Schema Overview
 
@@ -191,6 +191,6 @@ The pipeline validates edit files against `workflows/edit-qc/crispr_edit.schema.
 
 ## See Also
 
-- [example_expected_edit.json](../example_expected_edit.json) - Complete example
+- [example_expected_edit.json](../example_inputs/example_expected_edit.json) - Complete example
 - [family.md](family.md#sample-struct) - Sample struct documentation
 - [biohub-setup.md](biohub-setup.md) - Setup and edit file creation

@@ -22,31 +22,40 @@ cd HiFi-human-WGS-editing-QC-WDL
 
 ```bash
 conda env create -f environment.yml
-conda activate hifi-wdl
+conda activate argus-lr-wdl
 ```
+
+Keep this environment active for the rest of setup, and re-activate it in any new shell
+**before** running `launch.sh` — its input-processing phase runs in your current shell and
+needs the env's python, not the system one.
 
 ### 3. Configure miniwdl
 
-Create or edit `~/.config/miniwdl.cfg` for your HPC environment. See [docs/backend-hpc.md](backend-hpc.md) for SLURM-specific configuration.
-
-### 4. Download reference data and build containers
-
-Before running setup, collect two prerequisites:
-
-#### 4a. Set container cache location
-
-`setup.sh` builds the knock-knock Singularity image into `$SINGULARITY_CACHEDIR`. On Biohub
-HPC the default home-directory cache is too small — point it at scratch storage first:
+`launch.sh` looks for its config at `<repo_root>/miniwdl.cfg` by default (not
+`~/.config/miniwdl.cfg`). A biohub-tailored example is provided at
+[`backends/hpc/miniwdl.biohub.cfg`](../backends/hpc/miniwdl.biohub.cfg); either copy it into
+the repo root or keep your own persistent copy at `~/.config/miniwdl.cfg` and point
+`launch.sh` at it with `--miniwdl-cfg`:
 
 ```bash
-export SINGULARITY_CACHEDIR="$(pwd)/miniwdl_cache/singularity_cache"
-mkdir -p "${SINGULARITY_CACHEDIR}"
+cp backends/hpc/miniwdl.biohub.cfg miniwdl.cfg
+# or: cp backends/hpc/miniwdl.biohub.cfg ~/.config/miniwdl.cfg
+#     ./scripts/launch.sh ... --miniwdl-cfg ~/.config/miniwdl.cfg
 ```
 
-If `SINGULARITY_CACHEDIR` is unset, `setup.sh` will skip the knock-knock build with a warning
-and you will need to re-run it later with the variable set.
+See [docs/backend-hpc.md](backend-hpc.md) for SLURM-specific configuration details.
 
-#### 4b. Obtain dbNSFP (license-gated)
+### 4. Download reference data
+
+Container images (including the locally-built `knock-knock` image, which has no prebuilt
+container) are **not** built here — `launch.sh` Phase 1 prepulls/builds everything it needs
+into `--cache-dir` automatically the first time you launch a run. A cold cache can take
+**up to ~5 hours**; pass a shared `--cache-dir` so later runs reuse it instead of repeating
+this (see step 5 of [scripts/README.md](../scripts/README.md#prerequisites)).
+
+Before running setup, obtain dbNSFP (or decide to skip it for now):
+
+#### 4a. Obtain dbNSFP (license-gated)
 
 dbNSFP is required for somatic variant annotation but is not in the bundle due to licensing.
 Request a licensed copy from [https://www.dbnsfp.org/download](https://www.dbnsfp.org/download).
@@ -57,19 +66,24 @@ SnpEff annotation programs (sorted by GRCh38 and GRCh37 coordinates)"_:
 - `dbNSFP5.3.1a_grch38.gz.tbi`
 
 Have the path to `dbNSFP5.3.1a_grch38.gz` ready before running setup — passing it via
-`--dbnsfp` avoids having to re-run the full download a second time. If you cannot obtain
-dbNSFP yet, setup will complete with placeholders in the somatic map.
+`--dbnsfp` avoids having to re-run the full download a second time.
 
-#### 4c. Run setup
+If you cannot obtain dbNSFP yet, setup will complete with the `dbnsfp_file`/`dbnsfp_file_index`
+entries in the somatic map left blank, and the workflow will **skip** the dbNSFP-dependent
+annotation steps (including BCOR loss-of-function reporting) rather than fail. Once you get
+access, add it without re-downloading the rest of the bundle:
+`./scripts/fetch_resources.sh --dbnsfp /path/to/dbNSFP5.3.1a_grch38.gz`.
 
-Downloads ~46 GB from Zenodo (resumable; typically 15–30 min), writes map files with
-absolute paths, and builds the knock-knock container:
+#### 4b. Run setup
+
+Downloads ~46 GB from Zenodo (resumable; typically 15–30 min) and writes map files with
+absolute paths:
 
 ```bash
 # Recommended: pass dbNSFP in the same invocation
 ./scripts/setup.sh --dbnsfp /path/to/dbNSFP5.3.1a_grch38.gz
 
-# Without dbNSFP (somatic map will have placeholders — patch later with fetch_resources.sh --dbnsfp):
+# Without dbNSFP (somatic map will have blank dbNSFP entries — patch later with fetch_resources.sh --dbnsfp):
 ./scripts/setup.sh
 ```
 
@@ -77,7 +91,7 @@ absolute paths, and builds the knock-knock container:
 
 ### Input configuration JSON
 
-Create a JSON file describing your samples. Start from [example_input_config.json](../example_input_config.json):
+Create a JSON file describing your samples. Start from [example_input_config.json](../example_inputs/example_input_config.json):
 
 ```json
 {
@@ -96,10 +110,11 @@ Create a JSON file describing your samples. Start from [example_input_config.jso
         "sex": "FEMALE",
         "affected": true,
         "mother_id": "parent_wt",
-        "expected_edits": "/path/to/edits.json"
+        "expected_edit": "/path/to/edits.json"
       }
     ]
   },
+  "humanwgs_family.backend": "HPC",
   "humanwgs_family.ref_map_file": "GRCh38.ref_map.v3p1p0.template.tsv",
   "humanwgs_family.tertiary_map_file": "GRCh38.tertiary_map.v3p1p0.template.tsv",
   "humanwgs_family.somatic_map_file": "GRCh38.somatic_map.v3p1p0.template.tsv"
@@ -108,7 +123,7 @@ Create a JSON file describing your samples. Start from [example_input_config.jso
 
 ### Expected edits JSON (for CRISPR experiments)
 
-Specify expected genomic changes for edited samples. See [example_expected_edit.json](../example_expected_edit.json) for format.
+Specify expected genomic changes for edited samples. See [example_expected_edit.json](../example_inputs/example_expected_edit.json) for format.
 
 For complex knock-ins, use `genbank_to_crispr_json.py` to generate from GenBank files:
 
@@ -134,7 +149,20 @@ Arguments:
 
 For non-standard ploidy expectations, set `sawfish_expected_bed_male` and/or `sawfish_expected_bed_female` in the ref_map TSV. See [sawfish expected CN files](https://github.com/PacificBiosciences/sawfish/tree/main/data/expected_cn).
 
+## Trying it with demo data
+
+A small demo family run (chr15-only, ~5x coverage) is available on Zenodo:
+[10.5281/zenodo.21462042](https://zenodo.org/records/21462042). It's a good way to exercise
+the full pipeline end to end without staging your own data first.
+
 ## Running the Pipeline
+
+Activate your conda environment first — `launch.sh`'s input-processing phase runs in your
+current shell and needs the env's python:
+
+```bash
+conda activate argus-lr-wdl
+```
 
 ### Using launch.sh (recommended)
 
@@ -145,7 +173,6 @@ For non-standard ploidy expectations, set `sawfish_expected_bed_male` and/or `sa
 This stages inputs, merges BAM files, strips tags, and creates a run script. Then:
 
 ```bash
-conda activate hifi-wgs
 bash my_analysis_name/run_workflow.sh
 ```
 
@@ -155,12 +182,12 @@ Or run everything at once with `--run` flag:
 ./scripts/launch.sh my_inputs.json --work-dir my_analysis_name --run
 ```
 
-The workflow runs for ~24 hours depending on sample count and relatedness.
+The workflow runs for ~24 hours depending on sample count and relatedness (plus, on a cold
+container cache, up to ~5 hours the first time for `launch.sh` to prepull/build images).
 
 ### Manual execution
 
 ```bash
-conda activate hifi-wgs
 miniwdl run --verbose \
   --cfg miniwdl.cfg \
   --dir output_dir \
@@ -170,17 +197,19 @@ miniwdl run --verbose \
 
 ## Generating Reports
 
-After workflow completion, generate QC reports using the [hifi-wgs-qc-report](https://github.com/your-org/hifi-wgs-qc-report) repository:
+After workflow completion, generate QC reports using the separate
+[hifi-wgs-editing-qc-report](https://github.com/czbiohub-sf/hifi-wgs-editing-qc-report)
+repository (activate its own environment first, not this repo's):
 
 ```bash
-cd /path/to/hifi-wgs-qc-report
-source venv/bin/activate
+cd /path/to/hifi-wgs-editing-qc-report
 
 RUNNAME="my_analysis"
 RESULTS="../HiFi-human-WGS-editing-QC-WDL/${RUNNAME}/outputs/_LAST/"
 REPORTDIR="/hpc/websites/onsite.czbiohub.org/compbio/hifi-wgs-qc-reports/${RUNNAME}_$(date +%Y%m%d)"
 
-python3 generate_reports.py -o "${REPORTDIR}" "${RESULTS}"
+python generate_reports.py "${RESULTS}" -o "${REPORTDIR}" --verbose
+# add --rewrite-base-path <path> if ${RESULTS} was moved/archived from where outputs.json says it lives
 ```
 
 ## Archiving Results

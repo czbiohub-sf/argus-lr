@@ -60,7 +60,7 @@ The script automates workflow setup in three phases:
 1. Merge multiple HiFi BAM files per sample using `samtools cat`
 2. Strip phasing tags (fi, ri, fp, rp, ip, pw, HP, PS, PC) using `samtools reset`
 3. Copy reference map files (ref_map, somatic_map, tertiary_map) to inputs directory
-4. Copy expected_edits JSON file to inputs directory
+4. Copy expected_edit JSON file to inputs directory
 5. Generate `family.hpc.inputs.json` with local file paths
 
 **Phase 3: Workflow Execution (optional, if --run flag provided)**
@@ -71,7 +71,7 @@ The script skips BAM processing if the output file exists and passes `samtools q
 
 ### Input Configuration File
 
-Create a JSON file similar to the existing `backends/hpc/family.hpc.inputs.v2.json`. Use `example_input_config.json` as a template:
+Create a JSON file similar to the existing `backends/hpc/family.hpc.inputs.v2.json`. Use `example_inputs/example_input_config.json` as a template:
 
 ```json
 {
@@ -137,23 +137,28 @@ Create a JSON file similar to the existing `backends/hpc/family.hpc.inputs.v2.js
 
 ### Running the Workflow
 
-After the launch script completes, you need to activate your conda environment and run the workflow **from the repository root directory** to avoid miniwdl I/O issues:
+Activate your conda environment **before** running `launch.sh` — its input-processing
+phase (`process_input_config.py`) runs in your current shell and needs the env's python,
+not the system one. Then run the workflow **from the repository root directory** to avoid
+miniwdl I/O issues:
 
 **Option 1: Use the generated run script (recommended)**
 ```bash
-conda activate hifi-wgs  # or your environment name
+conda activate argus-lr-wdl  # or your environment name
 cd /path/to/repository/root
+./scripts/launch.sh your_input_config.json --work-dir your_work_directory
 bash your_work_directory/run_workflow.sh
 ```
 
 **Option 2: Run directly with miniwdl**
 ```bash
-conda activate hifi-wgs  # or your environment name
+conda activate argus-lr-wdl  # or your environment name
 cd /path/to/repository/root
 miniwdl run --cfg your_work_directory/miniwdl.cfg --dir your_work_directory/outputs workflows/family.wdl -i your_work_directory/family.hpc.inputs.json --verbose
 ```
 
 **Important Notes:**
+- Activate the conda environment **before** invoking `launch.sh`, not just before the workflow run
 - The workflow must be run from the **repository root directory**, not the work directory
 - The run script automatically handles all path prefixes for you
 - This approach prevents miniwdl root directory I/O errors
@@ -177,7 +182,7 @@ ls -la outputs/
 1. **Conda Environment**: Ensure you have a conda environment with miniwdl and samtools installed
    ```bash
    conda env create -f environment.yml
-   conda activate hifi-wgs
+   conda activate argus-lr-wdl
    ```
 
 2. **Container Runtime**: Singularity/Apptainer must be available on your system
@@ -187,25 +192,31 @@ ls -la outputs/
 4. **Input Files**: Ensure all file paths in your input configuration JSON are accessible
 
 5. **Reference Data**: Download the frozen reference bundle (~46 GB) from Zenodo (resumable,
-   checksum-verified, typically 15–30 min) and build the knock-knock container.
-   `setup.sh` reads `$SINGULARITY_CACHEDIR` for the container build — set it to a path with
-   sufficient space before running (unset = knock-knock build is skipped with a warning):
+   checksum-verified, typically 15–30 min):
    ```bash
-   export SINGULARITY_CACHEDIR="$(pwd)/miniwdl_cache/singularity_cache"
-   mkdir -p "${SINGULARITY_CACHEDIR}"
-   ./scripts/setup.sh                          # bundle + knock-knock image
-   # or just the resources:  ./scripts/fetch_resources.sh [--dbnsfp FILE]
+   ./scripts/setup.sh                          # or: ./scripts/fetch_resources.sh [--dbnsfp FILE]
    ```
    Versions are pinned in `resources/manifest.tsv`. **dbNSFP is license-gated and not in the
    bundle.** Obtain `dbNSFP5.3.1a_grch38.gz` + `dbNSFP5.3.1a_grch38.gz.tbi` from
    [https://www.dbnsfp.org/download](https://www.dbnsfp.org/download) (look for the GRCh38
    BGZF files under _"dbNSFP variants in BGZF format for VEP and SnpEff"_), then pass
-   `--dbnsfp` to either `setup.sh` or `fetch_resources.sh`:
+   `--dbnsfp`:
    ```bash
-   ./scripts/setup.sh --dbnsfp /path/to/dbNSFP5.3.1a_grch38.gz
+   ./scripts/fetch_resources.sh --dbnsfp /path/to/dbNSFP5.3.1a_grch38.gz
    ```
-   Until then, `dbnsfp_file` entries in the somatic map are left as placeholders. Maintainers
-   rebuild the bundle for a new version with `./scripts/build_resource_bundle.sh`.
+   Without it, `dbnsfp_file` entries in the somatic map are left blank and the workflow
+   *skips* the dbNSFP-dependent annotation steps (including BCOR loss-of-function
+   reporting) rather than failing — `setup.sh`/`fetch_resources.sh` prints a loud warning
+   when this happens. If the bundle is already extracted, re-running `fetch_resources.sh`
+   with just `--dbnsfp` patches the somatic map in place without re-downloading anything.
+   Maintainers rebuild the bundle for a new version with `./scripts/build_resource_bundle.sh`.
+
+6. **Containers**: No separate container-prep step is needed — `launch.sh` Phase 1
+   prepulls all container images (and builds the locally-built `knock-knock` image, which
+   has no prebuilt container) into `--cache-dir` automatically. A cold cache (first run,
+   or a fresh `--cache-dir`) can take **up to ~5 hours** to prepull/build everything;
+   pass a shared `--cache-dir` (see [Cache Directory Configuration](#cache-directory-configuration))
+   so subsequent runs reuse it instead of repeating this.
 
 ### Advanced Usage Examples
 
@@ -242,7 +253,7 @@ ls -la outputs/
 conda env list
 
 # Create environment if needed
-conda create -n hifi-wgs miniwdl
+conda create -n argus-lr-wdl miniwdl
 ```
 
 **File not found errors:**
@@ -316,31 +327,23 @@ Copying /data/ref_map.tsv -> inputs/ref_map_file.tsv
 ### Example Complete Workflow
 
 ```bash
-# 1. Create your input configuration
-cp example_input_config.json my_trio_config.json
+# 1. Activate the conda environment before running launch.sh
+conda activate argus-lr-wdl
+cd /path/to/HiFi-human-WGS-editing-QC-WDL  # Repository root
+
+# 2. Create your input configuration
+cp example_inputs/example_input_config.json my_trio_config.json
 # Edit my_trio_config.json with your file paths
 
-# 2. Launch the workflow setup with shared cache location
+# 3. Launch the workflow setup with shared cache location
 ./scripts/launch.sh my_trio_config.json --work-dir trio_analysis_2024 --cache-dir /scratch/shared/containers
 
-# 3. Run the workflow from repository root
-conda activate hifi-wgs
-cd /path/to/HiFi-human-WGS-editing-QC-WDL  # Repository root
+# 4. Run the workflow from repository root
 bash trio_analysis_2024/run_workflow.sh
 
-# 4. Monitor progress
+# 5. Monitor progress
 tail -f trio_analysis_2024/logs/workflow_*.log
 ```
-
-## Other Scripts
-
-### test_run.sh
-
-Example script showing direct miniwdl execution. Used for testing and development.
-
-### sample.sh
-
-Helper script for sample-specific operations (if present).
 
 ---
 

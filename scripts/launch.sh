@@ -228,6 +228,20 @@ bash scripts/create_image_manifest.sh
 echo "Prepulling container images to cache..."
 bash scripts/populate_miniwdl_singularity_cache.sh image_manifest.txt "$ACTUAL_CACHE_DIR/singularity_cache"
 
+# Build the knock-knock image if it's not already in the shared cache. There is no
+# prebuilt/pullable knock-knock container, so (unlike the images above) it's built
+# locally from knock-knock.def. Uses the SAME singularity_cache dir as the prepulled
+# images above (and the same naming scheme populate_miniwdl_singularity_cache.sh uses:
+# "docker://knock-knock" -> "docker___knock-knock.sif") so miniwdl finds it without a
+# second, separate container cache directory.
+KK_SIF="$ACTUAL_CACHE_DIR/singularity_cache/docker___knock-knock.sif"
+if [[ -f "$KK_SIF" ]]; then
+    echo "knock-knock image already exists: $KK_SIF"
+else
+    echo "Building knock-knock image (no prebuilt container; this can take a while)..."
+    apptainer build --fakeroot "$KK_SIF" "$REPO_ROOT/knock-knock.def"
+fi
+
 # Create work directory structure
 echo "Creating work directory structure..."
 mkdir -p "$WORK_DIR"/{inputs,outputs,logs}
@@ -283,7 +297,7 @@ set -euo pipefail
 # NOTE: This script is designed to be run from the repository root directory
 # Usage: bash $WORK_DIR/run_workflow.sh
 # Make sure to activate your conda environment with miniwdl before running this script
-# Example: conda activate hifi-wgs
+# Example: conda activate argus-lr-wdl
 
 # Check if we're in the repository root
 if [[ ! -d "workflows" ]] || [[ ! -f "workflows/family.wdl" ]]; then
@@ -345,12 +359,12 @@ if [[ "$RUN_WORKFLOW" != "true" ]]; then
     echo "Run script: $WORK_DIR/run_workflow.sh"
     echo ""
     echo "To run the workflow manually:"
-    echo "  1. Activate your conda environment: conda activate hifi-wgs"
+    echo "  1. Activate your conda environment: conda activate argus-lr-wdl"
     echo "  2. cd $REPO_ROOT"
     echo "  3. bash $WORK_DIR/run_workflow.sh"
     echo ""
     echo "Or run directly from repository root:"
-    echo "  conda activate hifi-wgs"
+    echo "  conda activate argus-lr-wdl"
     echo "  cd $REPO_ROOT"
     echo "  miniwdl run --cfg $WORK_DIR/miniwdl.cfg --dir $WORK_DIR/outputs workflows/family.wdl -i $WORK_DIR/family.hpc.inputs.json --verbose"
     echo ""

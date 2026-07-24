@@ -11,7 +11,7 @@ cluster**.
 
 - **Only the `family` workflow is supported** (`workflows/family.wdl`). Ignore singleton.
 - Typical cohort: a parental (WT) line + one or more edited clones, optionally as a family.
-- Edit-specific QC runs only when a sample has an `expected_edits` JSON.
+- Edit-specific QC runs only when a sample has an `expected_edit` JSON.
 
 ## Hard guardrails (must hold even when no skill is invoked)
 
@@ -24,7 +24,10 @@ cluster**.
    the user to run `scripts/setup.sh`** — never fabricate or guess reference paths.
    - Versions are pinned in `resources/manifest.tsv` (the single source of truth).
    - **dbNSFP is license-gated and not in the bundle** — the user supplies it via
-     `fetch_resources.sh --dbnsfp`; until then its somatic-map entries are placeholders.
+     `fetch_resources.sh --dbnsfp`; until then its somatic-map entries are left blank and
+     the workflow *skips* dbNSFP-dependent annotation steps (incl. BCOR loss-of-function
+     reporting) rather than failing. Re-running `fetch_resources.sh --dbnsfp` later patches
+     the map in place without re-downloading the rest of the bundle.
    - Rebuilding the bundle for a new version is a **maintainer** task via
      `scripts/build_resource_bundle.sh` (the slow upstream pull) — never run that during setup.
 
@@ -49,18 +52,29 @@ cluster**.
 
 5. **`miniwdl.cfg` must exist before `launch.sh` will run.** `launch.sh` defaults to
    `<repo_root>/miniwdl.cfg` and aborts with "Default miniwdl.cfg not found" if it's missing —
-   a very common first-run snag. There is **no repo-root cfg checked in**; the canonical
-   SLURM/singularity template is `backends/hpc/miniwdl.cfg`. Recommend the user keep their
-   own at `~/.config/miniwdl.cfg` (HPC-tuned), but an agent can always point launch.sh at the
-   in-repo template directly: `./scripts/launch.sh <config> --miniwdl-cfg backends/hpc/miniwdl.cfg`
-   (or `cp backends/hpc/miniwdl.cfg <repo>/miniwdl.cfg`). `launch.sh` copies the chosen cfg
-   into the work dir and rewrites its cache paths — don't hand-edit the work-dir copy.
+   a very common first-run snag. There is **no repo-root cfg checked in**; templates live at
+   `backends/hpc/miniwdl.cfg` (generic) and `backends/hpc/miniwdl.biohub.cfg` (biohub-tailored).
+   Recommend the user keep their own at `~/.config/miniwdl.cfg`, but an agent can always point
+   launch.sh at an in-repo template directly:
+   `./scripts/launch.sh <config> --miniwdl-cfg backends/hpc/miniwdl.biohub.cfg`
+   (or `cp backends/hpc/miniwdl.biohub.cfg <repo>/miniwdl.cfg`). `launch.sh` copies the chosen
+   cfg into the work dir and rewrites its cache paths — don't hand-edit the work-dir copy.
 
 6. **Don't run the workflow directly in the foreground, and don't skip the container build.**
    `launch.sh` Phase 1 prepulls/builds all container images (via `create_image_manifest.sh` +
-   `populate_miniwdl_singularity_cache.sh`) — never bypass it by calling `miniwdl run` on raw
-   inputs. A family run takes many hours, so launch it inside a **`screen`** (or `tmux`)
-   session so it survives logout; don't background it in a way that dies with the shell.
+   `populate_miniwdl_singularity_cache.sh`), including building the locally-built
+   `knock-knock` image (no prebuilt container exists) into the same `--cache-dir` — never
+   bypass it by calling `miniwdl run` on raw inputs. On a cold cache this phase can take
+   **up to ~5 hours**; pass a shared `--cache-dir` across runs to avoid repeating it. A
+   family run takes many hours on top of that, so launch it inside a **`screen`** (or
+   `tmux`) session so it survives logout; don't background it in a way that dies with the
+   shell.
+
+7. **Activate the conda environment before invoking `launch.sh`, not after.**
+   `launch.sh`'s input-processing phase (`process_input_config.py`) runs in the caller's
+   current shell, so an unactivated environment means it silently uses the system python.
+   `conda activate argus-lr-wdl` (see `environment.yml`) before running `launch.sh` or any
+   manual `miniwdl run`.
 
 ## Disk & paths
 
@@ -97,7 +111,7 @@ cluster**.
     no effect on the actual final reported variants.
 - `genbank_to_crispr_json.py` — Benchling GenBank → expected-edit JSON converter.
 - `resources/manifest.tsv` — **single source of truth** for resource versions/URLs/checksums.
-- `scripts/setup.sh` — one-time setup: fetch frozen bundle (delegates to fetch_resources.sh) + build knock-knock container.
+- `scripts/setup.sh` — one-time setup: fetch frozen bundle (delegates to fetch_resources.sh). Container images, including `knock-knock`, are built/prepulled separately by `launch.sh`.
 - `scripts/fetch_resources.sh` — user-facing: resumable, checksum-verified pull of the frozen Zenodo bundle.
 - `scripts/build_resource_bundle.sh` — **maintainer-only**: slow upstream pull → frozen bundle tarball for Zenodo.
 - `scripts/launch.sh` — stages inputs and (optionally `--run`) launches the workflow.

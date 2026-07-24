@@ -16,7 +16,7 @@ Workflow for analyzing human PacBio whole genome sequencing (WGS) data with CRIS
 - Edited clones derived from the parent
 - Optional additional family relationships
 
-The workflow analyzes human PacBio HiFi whole genome sequencing data and includes specialized analysis for CRISPR edits when `expected_edits` are provided in the input configuration.
+The workflow analyzes human PacBio HiFi whole genome sequencing data and includes specialized analysis for CRISPR edits when `expected_edit` are provided in the input configuration.
 
 **Workflow entrypoint**:
 - [workflows/family.wdl](workflows/family.wdl)
@@ -86,7 +86,7 @@ The input to a workflow run is defined in JSON format. Use [example_input_config
 Key steps:
 1. Define your samples with their HiFi read BAM files
 2. Specify family relationships (parent/child)
-3. For CRISPR-edited samples, provide an `expected_edits` JSON file path
+3. For CRISPR-edited samples, provide an `expected_edit` JSON file path
 4. Point to your local reference map files (after running `./scripts/setup.sh`)
 
 See [docs/biohub-setup.md](docs/biohub-setup.md) for detailed instructions.
@@ -98,12 +98,15 @@ See [docs/biohub-setup.md](docs/biohub-setup.md) for detailed instructions.
 **Recommended approach** using the automated launcher script:
 
 ```bash
+# Activate the conda environment first: launch.sh's input-processing step
+# (process_input_config.py) runs in this shell and needs the env's python.
+conda activate argus-lr-wdl
+
 # 1. Setup and stage inputs (with automatic workflow execution)
 ./scripts/launch.sh my_input_config.json --work-dir my_analysis_name --run
 
 # Or setup only, run workflow manually later
 ./scripts/launch.sh my_input_config.json --work-dir my_analysis_name
-conda activate hifi-wgs
 bash my_analysis_name/run_workflow.sh
 ```
 
@@ -137,7 +140,7 @@ At a high level, we have two types of input files:
 - **Input configuration JSON** describes the samples to analyze and their relationships:
   - Sample metadata (ID, sex, affected status, family relationships)
   - Paths to HiFi read BAM files
-  - **For CRISPR editing experiments**: `expected_edits` field defining anticipated genomic changes
+  - **For CRISPR editing experiments**: `expected_edit` field defining anticipated genomic changes
 
 **Example input configuration**:
 ```json
@@ -157,10 +160,11 @@ At a high level, we have two types of input files:
         "sex": "FEMALE",
         "affected": true,
         "mother_id": "parent",
-        "expected_edits": "/path/to/edits.json"
+        "expected_edit": "/path/to/edits.json"
       }
     ]
   },
+  "humanwgs_family.backend": "HPC",
   "humanwgs_family.ref_map_file": "/path/to/GRCh38.ref_map.tsv",
   "humanwgs_family.tertiary_map_file": "/path/to/GRCh38.tertiary_map.tsv",
   "humanwgs_family.somatic_map_file": "/path/to/GRCh38.somatic_map.tsv"

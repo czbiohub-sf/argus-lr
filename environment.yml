@@ -1,4 +1,4 @@
-name: hifi-wdl
+name: argus-lr-wdl
 channels:
   - conda-forge
   - bioconda

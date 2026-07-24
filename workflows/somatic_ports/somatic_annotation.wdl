@@ -311,8 +311,10 @@ task vep_annotate {
 
         # Build optional plugin/custom args
         extra_args=""
-        if [ -f "~{dbnsfp_file}" ]; then
+        if [ -f "~{if defined(dbnsfp_file) then dbnsfp_file else ""}" ]; then
             extra_args="${extra_args} --plugin dbNSFP,~{dbnsfp_file},BayesDel_noAF_score,REVEL_score,CADD_phred,AlphaMissense_score"
+        else
+            echo "dbNSFP not provided — skipping dbNSFP-derived LoF scores (incl. BCOR)."
         fi
         if [ -f "~{clinvar_vcf}" ]; then
             extra_args="${extra_args} --custom ~{clinvar_vcf},ClinVar,vcf,exact,0,CLNSIG,CLNREVSTAT,CLNDN"
