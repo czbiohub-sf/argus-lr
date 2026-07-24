@@ -70,7 +70,7 @@ Resolution rules that recur regardless of format:
      HA/guide) before wiring it in.
    - If not easily found, **ask the user for edit details** (GenBank/Benchling export,
      transcript, gRNA) and run the creation process (section 2 below).
-   - Baseline/parental inputs get **no** `expected_edits`, are `affected: false`, and serve as
+   - Baseline/parental inputs get **no** `expected_edit`, are `affected: false`, and serve as
      the `mother_id`/`father_id` for the edited clones of the same genetic background. One
      baseline can parent many clones.
 
@@ -86,7 +86,9 @@ build the bgzip+tabix `_grch38.gz` file, then re-run the fetch step pointing at 
 - To change the pinned version, edit `dbnsfp_ver` in `resources/manifest.tsv`.
 
 The agent cannot download a registered file — surface this to the user and confirm which
-dbNSFP version their somatic map points at. Until provided, those entries are placeholders.
+dbNSFP version their somatic map points at. Until provided, those entries are left **blank**,
+and the workflow *skips* the dbNSFP-dependent annotation steps (including BCOR
+loss-of-function reporting) rather than failing — warn the user about the gap.
 
 ## 2. Expected-edit JSON from a Benchling GenBank file
 
@@ -135,9 +137,10 @@ Model after `my_inputs/all_KOLF21J.json` (and `README.md`). Shape:
         "sex": "FEMALE", "affected": false },
       { "sample_id": "clone1", "hifi_reads": ["/abs/clone1.bam"],
         "sex": "FEMALE", "affected": true, "mother_id": "parent_wt",
-        "expected_edits": "/abs/my_inputs/<edit>.json" }
+        "expected_edit": "/abs/my_inputs/<edit>.json" }
     ]
   },
+  "humanwgs_family.backend": "HPC",
   "humanwgs_family.ref_map_file": "/abs/GRCh38.ref_map.v3p1p0.template.tsv",
   "humanwgs_family.tertiary_map_file": "/abs/GRCh38.tertiary_map.v3p1p0.template.tsv",
   "humanwgs_family.somatic_map_file": "/abs/GRCh38.somatic_map.v3p1p0.template.tsv"

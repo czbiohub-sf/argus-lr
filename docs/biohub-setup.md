@@ -1,6 +1,6 @@
 # Biohub HPC Setup Guide
 
-Instructions for running the HiFi WGS CRISPR Edit QC pipeline on the Biohub HPC cluster.
+Instructions for running Argus LR on the Biohub HPC cluster.
 
 > **Using an AI coding agent?** This repo ships agent-facing docs: `AGENTS.md` (orientation +
 > guardrails, also imported by `CLAUDE.md`) and two skills under `.claude/skills/` —
@@ -14,8 +14,8 @@ Instructions for running the HiFi WGS CRISPR Edit QC pipeline on the Biohub HPC 
 
 ```bash
 git clone --recurse-submodules \
-  git@github.com:czbiohub-sf/HiFi-human-WGS-editing-QC-WDL.git
-cd HiFi-human-WGS-editing-QC-WDL
+  git@github.com:czbiohub-sf/argus-lr.git
+cd argus-lr
 ```
 
 ### 2. Create conda environment
@@ -205,7 +205,7 @@ repository (activate its own environment first, not this repo's):
 cd /path/to/hifi-wgs-editing-qc-report
 
 RUNNAME="my_analysis"
-RESULTS="../HiFi-human-WGS-editing-QC-WDL/${RUNNAME}/outputs/_LAST/"
+RESULTS="../argus-lr/${RUNNAME}/outputs/_LAST/"
 REPORTDIR="/hpc/websites/onsite.czbiohub.org/compbio/hifi-wgs-qc-reports/${RUNNAME}_$(date +%Y%m%d)"
 
 python generate_reports.py "${RESULTS}" -o "${REPORTDIR}" --verbose
