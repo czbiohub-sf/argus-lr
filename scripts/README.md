@@ -1,10 +1,11 @@
-# HiFi Human WGS Workflow Launch Scripts
+# Argus LR Launch Scripts
 
-This directory contains scripts to help launch and manage the HiFi human WGS family workflow.
+This directory contains scripts to launch and manage the Argus LR family workflow.
 
 ## launch.sh - Automated Workflow Launcher
 
-The `launch.sh` script automates the entire setup process for running the HiFi human WGS family workflow. It eliminates the need for manual file copying, JSON editing, and directory setup while providing intelligent file management and flexible configuration options.
+`launch.sh` automates the setup steps that would otherwise be manual: prepulling containers,
+staging and merging BAM files, and writing the run's input JSON and launch script.
 
 ### Quick Start
 
@@ -307,17 +308,12 @@ cache_location/
 └── tmp/                  # Apptainer temp operations (APPTAINER_TMP_DIR)
 ```
 
-### Smart File Copying
+### Skipping already-staged files
 
-The script includes intelligent file management to avoid redundant operations:
+Before copying a BAM or map file, the script compares file size and MD5 against anything
+already at the destination and skips the copy on a match. This matters most for large BAM
+files on a rerun:
 
-**Features:**
-- **Duplicate Detection**: Compares file size and MD5 hash
-- **Skip Identical Files**: Won't re-copy files that already exist and are identical
-- **Progress Feedback**: Clear messages about copied vs skipped files
-- **Time & Space Savings**: Especially beneficial for large BAM files
-
-**Example Output:**
 ```
 Copying /data/sample1.bam -> inputs/sample1_hifi_reads_0.bam
 Skipping /data/sample2.bam -> inputs/sample2_hifi_reads_0.bam (already exists and identical)
@@ -329,7 +325,7 @@ Copying /data/ref_map.tsv -> inputs/ref_map_file.tsv
 ```bash
 # 1. Activate the conda environment before running launch.sh
 conda activate argus-lr-wdl
-cd /path/to/HiFi-human-WGS-editing-QC-WDL  # Repository root
+cd /path/to/argus-lr  # Repository root
 
 # 2. Create your input configuration
 cp example_inputs/example_input_config.json my_trio_config.json
