@@ -1,0 +1,460 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN" "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<svg width="100%" height="100%" viewBox="0 0 4677 1754" version="1.1" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" xml:space="preserve" xmlns:serif="http://www.serif.com/" style="fill-rule:evenodd;clip-rule:evenodd;stroke-miterlimit:10;">
+    <g transform="matrix(0.989534,0,-2.77556e-16,0.976073,48.9469,41.9494)">
+        <rect x="-49.465" y="-42.978" width="4726.12" height="1796.2" style="fill:#fff;"/>
+    </g>
+    <g transform="matrix(0,8.33333,8.33333,0,271.757,631.212)">
+        <path d="M-12.064,-12.064L12.064,-12.064" style="fill:none;fill-rule:nonzero;stroke:#231f20;stroke-width:0.48px;"/>
+    </g>
+    <g transform="matrix(8.33333,0,0,8.33333,171.228,581.235)">
+        <path d="M0,0L3.215,0" style="fill:none;fill-rule:nonzero;stroke:#231f20;stroke-width:0.48px;"/>
+    </g>
+    <g transform="matrix(8.33333,0,0,8.33333,197.721,575.264)">
+        <path d="M0,1.433C0.396,1.433 0.717,1.112 0.717,0.717C0.717,0.321 0.396,0 0,0C-0.396,0 -0.716,0.321 -0.716,0.717C-0.716,1.112 -0.396,1.433 0,1.433" style="fill:#231f20;fill-rule:nonzero;"/>
+    </g>
+    <g transform="matrix(8.33333,0,0,8.33333,171.228,729.717)">
+        <path d="M0,0L3.215,0" style="fill:none;fill-rule:nonzero;stroke:#231f20;stroke-width:0.48px;"/>
+    </g>
+    <g transform="matrix(8.33333,0,0,8.33333,197.721,723.746)">
+        <path d="M0,1.433C0.396,1.433 0.717,1.112 0.717,0.716C0.717,0.321 0.396,0 0,0C-0.396,0 -0.716,0.321 -0.716,0.716C-0.716,1.112 -0.396,1.433 0,1.433" style="fill:#231f20;fill-rule:nonzero;"/>
+    </g>
+    <g transform="matrix(8.33333,0,0,8.33333,-205.589,-120.959)">
+        <text x="38.649px" y="64.11px" style="font-family:'Helvetica';font-size:7.623px;fill:#231f20;">HiFi long reads</text>
+    </g>
+    <g transform="matrix(8.33333,0,0,8.33333,-205.589,-120.959)">
+        <text x="38.649px" y="73.258px" style="font-family:'Helvetica';font-size:7.623px;fill:#231f20;">(.bam format)</text>
+    </g>
+    <g transform="matrix(8.33333,0,0,8.33333,-205.589,-120.959)">
+        <text x="39.51px" y="168.788px" style="font-family:'Helvetica';font-size:7.623px;fill:#231f20;">CRISPR design</text>
+    </g>
+    <g transform="matrix(8.33333,0,0,8.33333,-205.589,-120.959)">
+        <g transform="matrix(7.6229,0,0,7.6229,57.303,177.936)">
+        </g>
+        <g transform="matrix(7.6229,0,0,7.6229,59.4207,177.936)">
+        </g>
+        <text x="39.51px" y="177.936px" style="font-family:'Helvetica';font-size:7.623px;fill:#231f20;">speciﬁcations</text>
+    </g>
+    <g transform="matrix(8.33333,0,0,8.33333,-205.589,-120.959)">
+        <text x="39.51px" y="187.083px" style="font-family:'Helvetica';font-size:7.623px;fill:#231f20;">(.json metadata)</text>
+    </g>
+    <g transform="matrix(8.33333,0,0,8.33333,-205.589,-120.959)">
+        <text x="51.608px" y="86.354px" style="font-family:'Helvetica';font-size:7.623px;fill:#231f20;">sample</text>
+    </g>
+    <g transform="matrix(8.33333,0,0,8.33333,-205.589,-120.959)">
+        <text x="51.852px" y="98.932px" style="font-family:'Helvetica-Oblique', 'Helvetica';font-style:italic;font-size:7.623px;fill:#231f20;">(optional)</text>
+    </g>
+    <g transform="matrix(8.33333,0,0,8.33333,-205.589,-120.959)">
+        <text x="51.852px" y="108.079px" style="font-family:'Helvetica';font-size:7.623px;fill:#231f20;">parental line</text>
+    </g>
+    <g transform="matrix(8.33333,0,0,8.33333,-205.589,-120.959)">
+        <text x="127.343px" y="98.413px" style="font-family:'Helvetica';font-size:7.623px;fill:#231f20;">Alignment</text>
+    </g>
+    <g transform="matrix(8.33333,0,0,8.33333,-205.589,-120.959)">
+        <text x="129.043px" y="107.561px" style="font-family:'Helvetica';font-size:7.623px;fill:#231f20;">(pbmm2)</text>
+    </g>
+    <g transform="matrix(8.33333,0,0,8.33333,-205.589,-120.959)">
+        <text x="128.327px" y="143.792px" style="font-family:'Helvetica';font-size:7.623px;fill:#231f20;">Assembly</text>
+    </g>
+    <g transform="matrix(8.33333,0,0,8.33333,-205.589,-120.959)">
+        <g transform="matrix(7.6229,0,0,7.6229,138.703,152.94)">
+        </g>
+        <g transform="matrix(7.6229,0,0,7.6229,140.82,152.94)">
+        </g>
+        <text x="130.232px" y="152.94px" style="font-family:'Helvetica';font-size:7.623px;fill:#231f20;">(hiﬁasm)</text>
+    </g>
+    <g transform="matrix(8.33333,0,0,8.33333,-205.589,-120.959)">
+        <text x="177.708px" y="80.088px" style="font-family:'Helvetica';font-size:7.623px;fill:#231f20;">Small variants</text>
+    </g>
+    <g transform="matrix(8.33333,0,0,8.33333,-205.589,-120.959)">
+        <text x="178.196px" y="89.235px" style="font-family:'Helvetica';font-size:7.623px;fill:#231f20;">(DeepV<tspan x="203.476px " y="89.235px ">a</tspan>riant)</text>
+    </g>
+    <g transform="matrix(8.33333,0,0,8.33333,-205.589,-120.959)">
+        <text x="182.777px" y="112.721px" style="font-family:'Helvetica';font-size:7.623px;fill:#231f20;">Haplotyping</text>
+    </g>
+    <g transform="matrix(8.33333,0,0,8.33333,-205.589,-120.959)">
+        <text x="185.963px" y="121.869px" style="font-family:'Helvetica';font-size:7.623px;fill:#231f20;">(HiPhase)</text>
+    </g>
+    <g transform="matrix(8.33333,0,0,8.33333,-205.589,-120.959)">
+        <text x="181.306px" y="143.792px" style="font-family:'Helvetica';font-size:7.623px;fill:#231f20;">SVs &amp; CNVs</text>
+    </g>
+    <g transform="matrix(8.33333,0,0,8.33333,-205.589,-120.959)">
+        <g transform="matrix(7.6229,0,0,7.6229,194.572,152.94)">
+        </g>
+        <g transform="matrix(7.6229,0,0,7.6229,196.689,152.94)">
+        </g>
+        <text x="178.478px" y="152.94px" style="font-family:'Helvetica';font-size:7.623px;fill:#231f20;">(sawﬁsh, P<tspan x="215.194px 219.716px " y="152.94px 152.94px ">AV</tspan>)</text>
+    </g>
+    <g transform="matrix(8.33333,0,0,8.33333,-205.589,-120.959)">
+        <text x="252.549px" y="55.55px" style="font-family:'Helvetica';font-size:7.623px;fill:#231f20;">Ef<tspan x="259.617px " y="55.55px ">f</tspan>ect annotation</text>
+    </g>
+    <g transform="matrix(8.33333,0,0,8.33333,-205.589,-120.959)">
+        <text x="256.864px" y="64.697px" style="font-family:'Helvetica';font-size:7.623px;fill:#231f20;">(VEP<tspan x="273.672px " y="64.697px ">,</tspan> dbSNP<tspan x="301.08px " y="64.697px ">,</tspan></text>
+    </g>
+    <g transform="matrix(8.33333,0,0,8.33333,-205.589,-120.959)">
+        <text x="264.571px" y="73.844px" style="font-family:'Helvetica';font-size:7.623px;fill:#231f20;">COSMIC)</text>
+    </g>
+    <g transform="matrix(8.33333,0,0,8.33333,-205.589,-120.959)">
+        <text x="326.446px" y="60.123px" style="font-family:'Helvetica';font-size:7.623px;fill:#231f20;">SV annotation</text>
+    </g>
+    <g transform="matrix(8.33333,0,0,8.33333,-205.589,-120.959)">
+        <text x="332.811px" y="69.271px" style="font-family:'Helvetica';font-size:7.623px;fill:#231f20;">(AnnotSV)</text>
+    </g>
+    <g transform="matrix(8.33333,0,0,8.33333,-205.589,-120.959)">
+        <text x="399.633px" y="50.976px" style="font-family:'Helvetica';font-size:7.623px;fill:#231f20;">Filtering</text>
+    </g>
+    <g transform="matrix(8.33333,0,0,8.33333,-205.589,-120.959)">
+        <text x="395.608px" y="60.123px" style="font-family:'Helvetica';font-size:7.623px;fill:#231f20;">vs parental</text>
+    </g>
+    <g transform="matrix(8.33333,0,0,8.33333,-205.589,-120.959)">
+        <text x="400.205px" y="69.271px" style="font-family:'Helvetica';font-size:7.623px;fill:#231f20;">(T<tspan x="407.12px " y="69.271px ">r</tspan>uvari</text>
+    </g>
+    <g transform="matrix(8.33333,0,0,8.33333,-205.589,-120.959)">
+        <text x="391.157px" y="78.418px" style="font-family:'Helvetica';font-size:7.623px;fill:#231f20;">concordance)</text>
+    </g>
+    <g transform="matrix(8.33333,0,0,8.33333,-205.589,-120.959)">
+        <text x="459.458px" y="55.55px" style="font-family:'Helvetica';font-size:7.623px;fill:#231f20;">Prioritization</text>
+    </g>
+    <g transform="matrix(8.33333,0,0,8.33333,-205.589,-120.959)">
+        <text x="454.16px" y="64.697px" style="font-family:'Helvetica';font-size:7.623px;fill:#231f20;">(cancer genes,</text>
+    </g>
+    <g transform="matrix(8.33333,0,0,8.33333,-205.589,-120.959)">
+        <text x="466.943px" y="73.844px" style="font-family:'Helvetica';font-size:7.623px;fill:#231f20;">ClinV<tspan x="484.593px " y="73.844px ">a</tspan>r)</text>
+    </g>
+    <g transform="matrix(8.33333,0,0,8.33333,-205.589,-120.959)">
+        <g transform="matrix(7.6229,0,0,7.6229,301.935,37.247)">
+        </g>
+        <g transform="matrix(7.6229,0,0,7.6229,304.473,37.247)">
+        </g>
+        <text x="253.197px" y="37.247px" style="font-family:'Helvetica-Bold', 'Helvetica';font-weight:700;font-size:7.623px;fill:#231f20;">V<tspan x="257.865px " y="37.247px ">a</tspan>riant classiﬁcation</text>
+    </g>
+    <g transform="matrix(8.33333,0,0,8.33333,-205.589,-120.959)">
+        <text x="254.752px" y="121.96px" style="font-family:'Helvetica';font-size:7.623px;fill:#231f20;">Sequencing QC</text>
+    </g>
+    <g transform="matrix(8.33333,0,0,8.33333,-205.589,-120.959)">
+        <text x="263.656px" y="131.108px" style="font-family:'Helvetica';font-size:7.623px;fill:#231f20;">(coverage,</text>
+    </g>
+    <g transform="matrix(8.33333,0,0,8.33333,-205.589,-120.959)">
+        <text x="260.691px" y="140.255px" style="font-family:'Helvetica';font-size:7.623px;fill:#231f20;">read quality)</text>
+    </g>
+    <g transform="matrix(8.33333,0,0,8.33333,-205.589,-120.959)">
+        <text x="328.801px" y="121.96px" style="font-family:'Helvetica';font-size:7.623px;fill:#231f20;">CNV &amp; karyotyping</text>
+    </g>
+    <g transform="matrix(8.33333,0,0,8.33333,-205.589,-120.959)">
+        <g transform="matrix(7.6229,0,0,7.6229,360.993,131.108)">
+        </g>
+        <g transform="matrix(7.6229,0,0,7.6229,363.111,131.108)">
+        </g>
+        <text x="344.901px" y="131.108px" style="font-family:'Helvetica';font-size:7.623px;fill:#231f20;">(sawﬁsh,</text>
+    </g>
+    <g transform="matrix(8.33333,0,0,8.33333,-205.589,-120.959)">
+        <text x="345.32px" y="140.255px" style="font-family:'Helvetica';font-size:7.623px;fill:#231f20;">cnvpytor)</text>
+    </g>
+    <g transform="matrix(8.33333,0,0,8.33333,-205.589,-120.959)">
+        <text x="413.415px" y="121.96px" style="font-family:'Helvetica';font-size:7.623px;fill:#231f20;">T<tspan x="417.226px " y="121.96px ">a</tspan>ndem</text>
+    </g>
+    <g transform="matrix(8.33333,0,0,8.33333,-205.589,-120.959)">
+        <text x="414.262px" y="131.108px" style="font-family:'Helvetica';font-size:7.623px;fill:#231f20;">repeats</text>
+    </g>
+    <g transform="matrix(8.33333,0,0,8.33333,-205.589,-120.959)">
+        <text x="414.063px" y="140.255px" style="font-family:'Helvetica';font-size:7.623px;fill:#231f20;">(TRGT)</text>
+    </g>
+    <g transform="matrix(8.33333,0,0,8.33333,-205.589,-120.959)">
+        <text x="457.705px" y="121.96px" style="font-family:'Helvetica';font-size:7.623px;fill:#231f20;">loss of hetero-</text>
+    </g>
+    <g transform="matrix(8.33333,0,0,8.33333,-205.589,-120.959)">
+        <text x="460.464px" y="131.108px" style="font-family:'Helvetica';font-size:7.623px;fill:#231f20;">zygosity (GT</text>
+    </g>
+    <g transform="matrix(8.33333,0,0,8.33333,-205.589,-120.959)">
+        <text x="459.816px" y="140.255px" style="font-family:'Helvetica';font-size:7.623px;fill:#231f20;">concordance)</text>
+    </g>
+    <g transform="matrix(8.33333,0,0,8.33333,-205.589,-120.959)">
+        <text x="255.111px" y="99.633px" style="font-family:'Helvetica-Bold', 'Helvetica';font-weight:700;font-size:7.623px;fill:#231f20;">Genomic integrity analysis</text>
+    </g>
+    <g transform="matrix(8.33333,0,0,8.33333,-205.589,-120.959)">
+        <text x="254.844px" y="184.994px" style="font-family:'Helvetica';font-size:7.623px;fill:#231f20;">Region reads</text>
+    </g>
+    <g transform="matrix(8.33333,0,0,8.33333,-205.589,-120.959)">
+        <text x="262.261px" y="194.141px" style="font-family:'Helvetica';font-size:7.623px;fill:#231f20;">(targeted</text>
+    </g>
+    <g transform="matrix(8.33333,0,0,8.33333,-205.589,-120.959)">
+        <text x="259.723px" y="203.289px" style="font-family:'Helvetica';font-size:7.623px;fill:#231f20;">extraction)</text>
+    </g>
+    <g transform="matrix(8.33333,0,0,8.33333,-205.589,-120.959)">
+        <g transform="matrix(7.6229,0,0,7.6229,357.06,184.994)">
+        </g>
+        <g transform="matrix(7.6229,0,0,7.6229,359.178,184.994)">
+        </g>
+        <text x="319.372px" y="184.994px" style="font-family:'Helvetica';font-size:7.623px;fill:#231f20;">HDR classiﬁcation</text>
+    </g>
+    <g transform="matrix(8.33333,0,0,8.33333,-205.589,-120.959)">
+        <text x="326.781px" y="194.141px" style="font-family:'Helvetica';font-size:7.623px;fill:#231f20;">(knock-knock,</text>
+    </g>
+    <g transform="matrix(8.33333,0,0,8.33333,-205.589,-120.959)">
+        <text x="336.95px" y="203.289px" style="font-family:'Helvetica';font-size:7.623px;fill:#231f20;">BLAST)</text>
+    </g>
+    <g transform="matrix(8.33333,0,0,8.33333,-205.589,-120.959)">
+        <text x="404.855px" y="184.994px" style="font-family:'Helvetica';font-size:7.623px;fill:#231f20;">Edit-site</text>
+    </g>
+    <g transform="matrix(8.33333,0,0,8.33333,-205.589,-120.959)">
+        <text x="400.403px" y="194.141px" style="font-family:'Helvetica';font-size:7.623px;fill:#231f20;">consensus</text>
+    </g>
+    <g transform="matrix(8.33333,0,0,8.33333,-205.589,-120.959)">
+        <text x="403.384px" y="203.289px" style="font-family:'Helvetica';font-size:7.623px;fill:#231f20;">(MAFFT)</text>
+    </g>
+    <g transform="matrix(8.33333,0,0,8.33333,-205.589,-120.959)">
+        <text x="471.418px" y="184.994px" style="font-family:'Helvetica';font-size:7.623px;fill:#231f20;">Scan</text>
+    </g>
+    <g transform="matrix(8.33333,0,0,8.33333,-205.589,-120.959)">
+        <text x="456.02px" y="194.141px" style="font-family:'Helvetica';font-size:7.623px;fill:#231f20;">of<tspan x="462.243px " y="194.141px ">f</tspan>-target sites</text>
+    </g>
+    <g transform="matrix(8.33333,0,0,8.33333,-205.589,-120.959)">
+        <text x="458.07px" y="203.289px" style="font-family:'Helvetica';font-size:7.623px;fill:#231f20;">(guidescan2)</text>
+    </g>
+    <g transform="matrix(8.33333,0,0,8.33333,-205.589,-120.959)">
+        <text x="255.675px" y="161.744px" style="font-family:'Helvetica-Bold', 'Helvetica';font-weight:700;font-size:7.623px;fill:#231f20;">V<tspan x="260.343px " y="161.744px ">a</tspan>lidation of CRISPR edit</text>
+    </g>
+    <g transform="matrix(8.33333,0,0,8.33333,3992.74,82.6774)">
+        <path d="M0,58.968L-250.315,58.968C-254.508,58.968 -257.938,55.538 -257.938,51.345L-257.938,7.623C-257.938,3.431 -254.508,0 -250.315,0L0,0C4.193,0 7.623,3.431 7.623,7.623L7.623,51.345C7.623,55.538 4.193,58.968 0,58.968Z" style="fill:none;fill-rule:nonzero;stroke:#73b281;stroke-width:1.43px;"/>
+    </g>
+    <g transform="matrix(8.33333,0,0,8.33333,3992.74,605.299)">
+        <path d="M0,58.968L-250.315,58.968C-254.508,58.968 -257.938,55.538 -257.938,51.345L-257.938,7.623C-257.938,3.431 -254.508,0 -250.315,0L0,0C4.193,0 7.623,3.431 7.623,7.623L7.623,51.345C7.623,55.538 4.193,58.968 0,58.968Z" style="fill:none;fill-rule:nonzero;stroke:#73b281;stroke-width:1.43px;"/>
+    </g>
+    <g transform="matrix(8.33333,0,0,8.33333,3992.74,1127.92)">
+        <path d="M0,58.968L-250.315,58.968C-254.508,58.968 -257.938,55.538 -257.938,51.345L-257.938,7.623C-257.938,3.431 -254.508,0 -250.315,0L0,0C4.193,0 7.623,3.431 7.623,7.623L7.623,51.345C7.623,55.538 4.193,58.968 0,58.968Z" style="fill:none;fill-rule:nonzero;stroke:#73b281;stroke-width:1.43px;"/>
+    </g>
+    <g transform="matrix(8.33333,0,0,8.33333,1671.98,85.2624)">
+        <path d="M0,184.087L-105.707,184.087C-109.634,184.087 -112.846,180.875 -112.846,176.949L-112.846,7.139C-112.846,3.213 -109.634,0 -105.707,0L0,0C3.926,0 7.138,3.213 7.138,7.139L7.138,176.949C7.138,180.875 3.926,184.087 0,184.087Z" style="fill:none;fill-rule:nonzero;stroke:#27aae1;stroke-width:1.34px;"/>
+    </g>
+    <g transform="matrix(8.33333,0,0,8.33333,591.205,85.2674)">
+        <path d="M0,113.884L-56.141,113.884C-60.334,113.884 -63.764,110.454 -63.764,106.261L-63.764,7.623C-63.764,3.43 -60.334,0 -56.141,0L0,0C4.193,0 7.623,3.43 7.623,7.623L7.623,106.261C7.623,110.454 4.193,113.884 0,113.884Z" style="fill:none;fill-rule:nonzero;stroke:#1a78b5;stroke-width:1.43px;"/>
+    </g>
+    <g transform="matrix(8.33333,0,0,8.33333,591.205,1077.3)">
+        <path d="M0,65.531L-56.141,65.531C-60.334,65.531 -63.764,62.101 -63.764,57.908L-63.764,7.623C-63.764,3.43 -60.334,0 -56.141,0L0,0C4.193,0 7.623,3.43 7.623,7.623L7.623,57.908C7.623,62.101 4.193,65.531 0,65.531Z" style="fill:none;fill-rule:nonzero;stroke:#1a78b5;stroke-width:1.43px;"/>
+    </g>
+    <g transform="matrix(8.33333,0,0,8.33333,770.13,574.075)">
+        <path d="M0,62.833L0,0.859L-0.768,0L-13.704,0" style="fill:none;fill-rule:nonzero;stroke:#231f20;stroke-width:0.95px;"/>
+    </g>
+    <g transform="matrix(8.33333,0,0,8.33333,770.13,716.756)">
+        <path d="M0,0L5.216,0" style="fill:none;fill-rule:nonzero;stroke:#231f20;stroke-width:0.95px;"/>
+    </g>
+    <g transform="matrix(3.26061,-7.66895,-7.66895,-3.26061,826.584,738.542)">
+        <path d="M-0.351,2.998L1.566,2.998L2.897,4.379L2.909,-0.16L-0.351,2.998Z" style="fill:#231f20;fill-rule:nonzero;"/>
+    </g>
+    <g transform="matrix(8.33333,0,0,8.33333,773.671,1097.68)">
+        <path d="M0,0L5.216,0" style="fill:none;fill-rule:nonzero;stroke:#231f20;stroke-width:0.95px;"/>
+    </g>
+    <g transform="matrix(3.26061,-7.66895,-7.66895,-3.26061,830.125,1119.47)">
+        <path d="M-0.351,2.998L1.566,2.998L2.897,4.379L2.909,-0.16L-0.351,2.998Z" style="fill:#231f20;fill-rule:nonzero;"/>
+    </g>
+    <g transform="matrix(8.33333,0,0,8.33333,1155.86,1105.62)">
+        <path d="M0,0L10.463,0" style="fill:none;fill-rule:nonzero;stroke:#231f20;stroke-width:0.95px;"/>
+    </g>
+    <g transform="matrix(3.26061,-7.66895,-7.66895,-3.26061,1256.05,1127.41)">
+        <path d="M-0.351,2.998L1.566,2.998L2.897,4.379L2.909,-0.16L-0.351,2.998Z" style="fill:#231f20;fill-rule:nonzero;"/>
+    </g>
+    <g transform="matrix(8.33333,0,0,8.33333,1191.28,848.223)">
+        <path d="M0,0L6.213,0" style="fill:none;fill-rule:nonzero;stroke:#231f20;stroke-width:0.95px;"/>
+    </g>
+    <g transform="matrix(3.26061,-7.66895,-7.66895,-3.26061,1256.05,870.011)">
+        <path d="M-0.351,2.998L1.566,2.998L2.897,4.379L2.909,-0.16L-0.351,2.998Z" style="fill:#231f20;fill-rule:nonzero;"/>
+    </g>
+    <g transform="matrix(8.33333,0,0,8.33333,1243.06,1063.83)">
+        <path d="M0,-58.771L-5.641,-58.771L-6.213,-58.777L-6.213,0.006L-5.641,0.001L0,0.001" style="fill:none;fill-rule:nonzero;stroke:#231f20;stroke-width:0.95px;"/>
+    </g>
+    <g transform="matrix(3.26061,7.66895,7.66895,-3.26061,1256.05,552.29)">
+        <path d="M-0.351,-2.998L1.566,-2.998L2.897,-4.379L2.909,0.16L-0.351,-2.998Z" style="fill:#231f20;fill-rule:nonzero;"/>
+    </g>
+    <g transform="matrix(3.26061,-7.66895,-7.66895,-3.26061,1256.05,1085.63)">
+        <path d="M-0.351,2.998L1.566,2.998L2.897,4.379L2.909,-0.16L-0.351,2.998Z" style="fill:#231f20;fill-rule:nonzero;"/>
+    </g>
+    <g transform="matrix(8.33333,0,0,8.33333,1155.86,716.756)">
+        <path d="M0,0L4.25,0" style="fill:none;fill-rule:nonzero;stroke:#231f20;stroke-width:0.95px;"/>
+    </g>
+    <g transform="matrix(8.33333,0,0,8.33333,1731.47,177.509)">
+        <path d="M0,0L8.707,0" style="fill:none;fill-rule:nonzero;stroke:#27aae1;stroke-width:1.58px;"/>
+    </g>
+    <g transform="matrix(3.25951,-7.66942,-7.66942,-3.25951,1825.52,213.573)">
+        <path d="M-0.58,4.963L2.593,4.963L4.795,7.247L4.815,-0.265L-0.58,4.963Z" style="fill:#27aae1;fill-rule:nonzero;"/>
+    </g>
+    <g transform="matrix(8.33333,0,0,8.33333,1731.47,695.048)">
+        <path d="M0,0L8.707,0" style="fill:none;fill-rule:nonzero;stroke:#27aae1;stroke-width:1.58px;"/>
+    </g>
+    <g transform="matrix(3.25951,-7.66942,-7.66942,-3.25951,1825.52,731.112)">
+        <path d="M-0.58,4.963L2.593,4.963L4.795,7.247L4.815,-0.265L-0.58,4.963Z" style="fill:#27aae1;fill-rule:nonzero;"/>
+    </g>
+    <g transform="matrix(8.33333,0,0,8.33333,1731.47,1214.81)">
+        <path d="M0,0L8.707,0" style="fill:none;fill-rule:nonzero;stroke:#27aae1;stroke-width:1.58px;"/>
+    </g>
+    <g transform="matrix(3.25951,-7.66942,-7.66942,-3.25951,1825.53,1250.87)">
+        <path d="M-0.581,4.963L2.592,4.963L4.795,7.248L4.814,-0.265L-0.581,4.963Z" style="fill:#27aae1;fill-rule:nonzero;"/>
+    </g>
+    <g transform="matrix(8.33333,0,0,8.33333,4056.26,328.378)">
+        <path d="M0,0L9.148,0" style="fill:none;fill-rule:nonzero;stroke:#73b281;stroke-width:1.43px;"/>
+    </g>
+    <g transform="matrix(3.25815,-7.67,-7.67,-3.25815,4151.99,361.058)">
+        <path d="M-0.526,4.499L2.349,4.499L4.346,6.568L4.362,-0.241L-0.526,4.499Z" style="fill:#73b281;fill-rule:nonzero;"/>
+    </g>
+    <g transform="matrix(8.33333,0,0,8.33333,4056.26,853.857)">
+        <path d="M0,0L9.148,0" style="fill:none;fill-rule:nonzero;stroke:#73b281;stroke-width:1.43px;"/>
+    </g>
+    <g transform="matrix(3.25815,-7.67,-7.67,-3.25815,4151.99,886.537)">
+        <path d="M-0.526,4.499L2.349,4.499L4.346,6.568L4.362,-0.241L-0.526,4.499Z" style="fill:#73b281;fill-rule:nonzero;"/>
+    </g>
+    <g transform="matrix(8.33333,0,0,8.33333,4056.26,1373.62)">
+        <path d="M0,0L9.148,0" style="fill:none;fill-rule:nonzero;stroke:#73b281;stroke-width:1.43px;"/>
+    </g>
+    <g transform="matrix(3.25815,-7.67,-7.67,-3.25815,4151.99,1406.3)">
+        <path d="M-0.526,4.499L2.349,4.499L4.346,6.568L4.362,-0.241L-0.526,4.499Z" style="fill:#73b281;fill-rule:nonzero;"/>
+    </g>
+    <g transform="matrix(8.33333,0,0,8.33333,-205.589,-120.959)">
+        <text x="46.435px" y="20.449px" style="font-family:'Helvetica-Bold', 'Helvetica';font-weight:700;font-size:8px;fill:#1a78b5;">(1) Input data</text>
+    </g>
+    <g transform="matrix(8.33333,0,0,8.33333,-205.589,-120.959)">
+        <text x="114.739px" y="20.449px" style="font-family:'Helvetica-Bold', 'Helvetica';font-weight:700;font-size:8px;fill:#27aae1;">(2) <tspan x="126.447px " y="20.449px ">A</tspan>lignment &amp; variant calling</text>
+    </g>
+    <g transform="matrix(8.33333,0,0,8.33333,-205.589,-120.959)">
+        <text x="307.379px" y="20.449px" style="font-family:'Helvetica-Bold', 'Helvetica';font-weight:700;font-size:8px;fill:#73b281;">(3) <tspan x="319.087px " y="20.449px ">A</tspan>nalysis, validation &amp; annotation</text>
+    </g>
+    <g transform="matrix(8.33333,0,0,8.33333,-205.589,-120.959)">
+        <text x="532.811px" y="20.449px" style="font-family:'Helvetica-Bold', 'Helvetica';font-weight:700;font-size:8px;fill:#f15b5c;">(4) Output</text>
+    </g>
+    <g transform="matrix(8.33333,0,0,8.33333,-205.589,-120.959)">
+        <text x="533.144px" y="37.247px" style="font-family:'Helvetica-Bold', 'Helvetica';font-weight:700;font-size:7.623px;fill:#231f20;">Interactive</text>
+    </g>
+    <g transform="matrix(8.33333,0,0,8.33333,-205.589,-120.959)">
+        <text x="541.628px" y="46.394px" style="font-family:'Helvetica-Bold', 'Helvetica';font-weight:700;font-size:7.623px;fill:#231f20;">HTML</text>
+    </g>
+    <g transform="matrix(8.33333,0,0,8.33333,-205.589,-120.959)">
+        <text x="534.424px" y="55.542px" style="font-family:'Helvetica-Bold', 'Helvetica';font-weight:700;font-size:7.623px;fill:#231f20;">QC report</text>
+    </g>
+    <g transform="matrix(8.33333,0,0,8.33333,-205.589,-120.959)">
+        <text x="536.818px" y="107.08px" style="font-family:'Helvetica';font-size:7.623px;fill:#231f20;">V<tspan x="541.34px " y="107.08px ">a</tspan>riant &amp;</text>
+    </g>
+    <g transform="matrix(8.33333,0,0,8.33333,-205.589,-120.959)">
+        <text x="535.69px" y="116.227px" style="font-family:'Helvetica';font-size:7.623px;fill:#231f20;">karyotype</text>
+    </g>
+    <g transform="matrix(8.33333,0,0,8.33333,-205.589,-120.959)">
+        <text x="538.442px" y="125.375px" style="font-family:'Helvetica';font-size:7.623px;fill:#231f20;">analysis</text>
+    </g>
+    <g transform="matrix(8.33333,0,0,8.33333,-205.589,-120.959)">
+        <text x="536.33px" y="77.465px" style="font-family:'Helvetica';font-size:7.623px;fill:#231f20;">WGS QC</text>
+    </g>
+    <g transform="matrix(8.33333,0,0,8.33333,-205.589,-120.959)">
+        <text x="539.928px" y="86.613px" style="font-family:'Helvetica';font-size:7.623px;fill:#231f20;">metrics</text>
+    </g>
+    <g transform="matrix(8.33333,0,0,8.33333,-205.589,-120.959)">
+        <text x="537.809px" y="145.842px" style="font-family:'Helvetica';font-size:7.623px;fill:#231f20;">CRISPR</text>
+    </g>
+    <g transform="matrix(8.33333,0,0,8.33333,-205.589,-120.959)">
+        <text x="546.064px" y="154.99px" style="font-family:'Helvetica';font-size:7.623px;fill:#231f20;">edit</text>
+    </g>
+    <g transform="matrix(8.33333,0,0,8.33333,-205.589,-120.959)">
+        <text x="536.109px" y="164.137px" style="font-family:'Helvetica';font-size:7.623px;fill:#231f20;">validation</text>
+    </g>
+    <g transform="matrix(8.33333,0,0,8.33333,-205.589,-120.959)">
+        <text x="537.024px" y="184.605px" style="font-family:'Helvetica';font-size:7.623px;fill:#231f20;">of<tspan x="543.247px " y="184.605px ">f</tspan>-target</text>
+    </g>
+    <g transform="matrix(8.33333,0,0,8.33333,-205.589,-120.959)">
+        <text x="538.442px" y="193.752px" style="font-family:'Helvetica';font-size:7.623px;fill:#231f20;">analysis</text>
+    </g>
+    <g transform="matrix(8.33333,0,0,8.33333,4555.75,82.6774)">
+        <path d="M0,184.087L-38.89,184.087C-42.921,184.087 -46.218,180.79 -46.218,176.759L-46.218,7.328C-46.218,3.298 -42.921,0 -38.89,0L0,0C4.03,0 7.328,3.298 7.328,7.328L7.328,176.759C7.328,180.79 4.03,184.087 0,184.087Z" style="fill:none;fill-rule:nonzero;stroke:#f15b5c;stroke-width:1.43px;"/>
+    </g>
+    <g transform="matrix(8.33333,0,0,8.33333,2396.64,409.604)">
+        <path d="M0,0L6.213,0" style="fill:none;fill-rule:nonzero;stroke:#231f20;stroke-width:0.95px;"/>
+    </g>
+    <g transform="matrix(3.26061,-7.66895,-7.66895,-3.26061,2461.4,431.392)">
+        <path d="M-0.351,2.998L1.566,2.998L2.897,4.379L2.909,-0.16L-0.351,2.998Z" style="fill:#231f20;fill-rule:nonzero;"/>
+    </g>
+    <g transform="matrix(8.33333,0,0,8.33333,2949.76,409.604)">
+        <path d="M0,0L6.213,0" style="fill:none;fill-rule:nonzero;stroke:#231f20;stroke-width:0.95px;"/>
+    </g>
+    <g transform="matrix(3.26061,-7.66895,-7.66895,-3.26061,3014.52,431.392)">
+        <path d="M-0.351,2.998L1.566,2.998L2.897,4.379L2.909,-0.16L-0.351,2.998Z" style="fill:#231f20;fill-rule:nonzero;"/>
+    </g>
+    <g transform="matrix(8.33333,0,0,8.33333,3456.62,409.604)">
+        <path d="M0,0L6.213,0" style="fill:none;fill-rule:nonzero;stroke:#231f20;stroke-width:0.95px;"/>
+    </g>
+    <g transform="matrix(3.26061,-7.66895,-7.66895,-3.26061,3521.39,431.392)">
+        <path d="M-0.351,2.998L1.566,2.998L2.897,4.379L2.909,-0.16L-0.351,2.998Z" style="fill:#231f20;fill-rule:nonzero;"/>
+    </g>
+    <g transform="matrix(0,8.33333,8.33333,0,2125.29,237.682)">
+        <path d="M-2.245,-2.245L2.245,-2.245" style="fill:none;fill-rule:nonzero;stroke:#231f20;stroke-width:0.95px;"/>
+    </g>
+    <g transform="matrix(7.66895,3.26061,3.26061,-7.66895,2099.87,240.872)">
+        <path d="M-0.677,-0.857L1.239,-0.857L2.57,0.524L2.582,-4.015L-0.677,-0.857Z" style="fill:#231f20;fill-rule:nonzero;"/>
+    </g>
+    <g transform="matrix(8.33333,0,0,8.33333,2339.17,1481.46)">
+        <path d="M0,0L6.213,0" style="fill:none;fill-rule:nonzero;stroke:#231f20;stroke-width:0.95px;"/>
+    </g>
+    <g transform="matrix(3.26061,-7.66895,-7.66895,-3.26061,2403.94,1503.25)">
+        <path d="M-0.351,2.998L1.566,2.998L2.897,4.379L2.909,-0.16L-0.351,2.998Z" style="fill:#231f20;fill-rule:nonzero;"/>
+    </g>
+    <g transform="matrix(8.33333,0,0,8.33333,3022.35,1481.46)">
+        <path d="M0,0L6.213,0" style="fill:none;fill-rule:nonzero;stroke:#231f20;stroke-width:0.95px;"/>
+    </g>
+    <g transform="matrix(3.26061,-7.66895,-7.66895,-3.26061,3087.12,1503.25)">
+        <path d="M-0.351,2.998L1.566,2.998L2.897,4.379L2.909,-0.16L-0.351,2.998Z" style="fill:#231f20;fill-rule:nonzero;"/>
+    </g>
+    <g transform="matrix(0,8.33333,8.33333,0,2125.29,1303.73)">
+        <path d="M-2.245,-2.245L2.245,-2.245" style="fill:none;fill-rule:nonzero;stroke:#231f20;stroke-width:0.95px;"/>
+    </g>
+    <g transform="matrix(7.66895,3.26061,3.26061,-7.66895,2099.87,1306.92)">
+        <path d="M-0.677,-0.857L1.239,-0.857L2.57,0.524L2.582,-4.015L-0.677,-0.857Z" style="fill:#231f20;fill-rule:nonzero;"/>
+    </g>
+    <g transform="matrix(8.33333,0,0,8.33333,2106.59,1292.96)">
+        <path d="M0,0L204.102,0" style="fill:none;fill-rule:nonzero;stroke:#231f20;stroke-width:0.96px;"/>
+    </g>
+    <g transform="matrix(0,8.33333,8.33333,0,3822.85,1307.7)">
+        <path d="M-1.769,-1.769L1.769,-1.769" style="fill:none;fill-rule:nonzero;stroke:#231f20;stroke-width:0.95px;"/>
+    </g>
+    <g transform="matrix(7.66895,3.26061,3.26061,-7.66895,3801.4,1306.92)">
+        <path d="M-0.677,-0.857L1.239,-0.857L2.57,0.524L2.582,-4.015L-0.677,-0.857Z" style="fill:#231f20;fill-rule:nonzero;"/>
+    </g>
+    <g transform="matrix(0,8.33333,8.33333,0,2124.64,1276.94)">
+        <path d="M-2.166,-2.166L2.166,-2.166" style="fill:none;fill-rule:nonzero;stroke:#231f20;stroke-width:0.95px;"/>
+    </g>
+    <g transform="matrix(0,8.33333,8.33333,0,2125.29,786.361)">
+        <path d="M-2.245,-2.245L2.245,-2.245" style="fill:none;fill-rule:nonzero;stroke:#231f20;stroke-width:0.95px;"/>
+    </g>
+    <g transform="matrix(7.66895,3.26061,3.26061,-7.66895,2099.87,789.551)">
+        <path d="M-0.677,-0.857L1.239,-0.857L2.57,0.524L2.582,-4.015L-0.677,-0.857Z" style="fill:#231f20;fill-rule:nonzero;"/>
+    </g>
+    <g transform="matrix(8.33333,0,0,8.33333,2106.59,775.592)">
+        <path d="M0,0L204.482,0" style="fill:none;fill-rule:nonzero;stroke:#231f20;stroke-width:0.96px;"/>
+    </g>
+    <g transform="matrix(0,8.33333,8.33333,0,3825.96,790.33)">
+        <path d="M-1.769,-1.769L1.769,-1.769" style="fill:none;fill-rule:nonzero;stroke:#231f20;stroke-width:0.95px;"/>
+    </g>
+    <g transform="matrix(7.66895,3.26061,3.26061,-7.66895,3804.51,789.551)">
+        <path d="M-0.677,-0.857L1.239,-0.857L2.57,0.524L2.582,-4.015L-0.677,-0.857Z" style="fill:#231f20;fill-rule:nonzero;"/>
+    </g>
+    <g transform="matrix(0,8.33333,8.33333,0,2124.64,759.567)">
+        <path d="M-2.166,-2.166L2.166,-2.166" style="fill:none;fill-rule:nonzero;stroke:#231f20;stroke-width:0.95px;"/>
+    </g>
+    <g transform="matrix(0,8.33333,8.33333,0,2832.87,790.33)">
+        <path d="M-1.769,-1.769L1.769,-1.769" style="fill:none;fill-rule:nonzero;stroke:#231f20;stroke-width:0.95px;"/>
+    </g>
+    <g transform="matrix(7.66895,3.26061,3.26061,-7.66895,2811.42,789.551)">
+        <path d="M-0.677,-0.857L1.239,-0.857L2.57,0.524L2.582,-4.015L-0.677,-0.857Z" style="fill:#231f20;fill-rule:nonzero;"/>
+    </g>
+    <g transform="matrix(0,8.33333,8.33333,0,3368.87,790.33)">
+        <path d="M-1.769,-1.769L1.769,-1.769" style="fill:none;fill-rule:nonzero;stroke:#231f20;stroke-width:0.95px;"/>
+    </g>
+    <g transform="matrix(7.66895,3.26061,3.26061,-7.66895,3347.42,789.551)">
+        <path d="M-0.677,-0.857L1.239,-0.857L2.57,0.524L2.582,-4.015L-0.677,-0.857Z" style="fill:#231f20;fill-rule:nonzero;"/>
+    </g>
+    <g transform="matrix(8.33333,0,0,8.33333,655.93,574.077)">
+        <path d="M0,0L9.081,0" style="fill:none;fill-rule:nonzero;stroke:#1a78b5;stroke-width:1.43px;"/>
+    </g>
+    <g transform="matrix(8.33333,0,0,8.33333,1753.84,1450.45)">
+        <path d="M0,0L6.022,0" style="fill:none;fill-rule:nonzero;stroke:#1a78b5;stroke-width:1.58px;"/>
+    </g>
+    <g transform="matrix(3.25951,-7.66942,-7.66942,-3.25951,1825.52,1486.51)">
+        <path d="M-0.58,4.963L2.593,4.963L4.795,7.247L4.815,-0.265L-0.58,4.963Z" style="fill:#1a78b5;fill-rule:nonzero;"/>
+    </g>
+    <g transform="matrix(8.33333,0,0,8.33333,1759.08,1693.39)">
+        <path d="M0,-29.153L0,-0.004L-168.216,0L-168.216,-8.4" style="fill:none;fill-rule:nonzero;stroke:#1a78b5;stroke-width:1.43px;"/>
+    </g>
+</svg>
