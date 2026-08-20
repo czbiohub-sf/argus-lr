@@ -311,3 +311,101 @@ EOF
     zones: runtime_attributes.zones
   }
 }
+
+# Task to pick a reference-matching protospacer for knock-knock when the
+# edit-spec guide sequence doesn't align exactly to the reference genome
+# (e.g. it was designed against a different genome build or transcript).
+task resolve_protospacer {
+  meta {
+    description: "Use guidescan hits within the target region to correct the protospacer knock-knock will align, or flag the edit as unresolvable"
+  }
+
+  parameter_meta {
+    sample_id: "Sample identifier"
+    offtarget_csv: "CSV file from guidescan enumerate"
+    crispr_edit_json: "JSON file describing expected CRISPR edit"
+  }
+
+  input {
+    String sample_id
+    File? offtarget_csv
+    File crispr_edit_json
+    RuntimeAttributes runtime_attributes
+  }
+
+  command <<<
+    set -euo pipefail
+
+    python3 <<'EOF'
+import csv
+import json
+
+with open("~{crispr_edit_json}", 'r') as f:
+    edit_data = json.load(f)
+target = edit_data['edits'][0].get('target', {})
+guide = edit_data['edits'][0].get('edit', {}).get('guide', '')
+chrom, start, end = target.get('chr', ''), target.get('start', 0), target.get('end', 0)
+
+offtarget_csv = "~{if defined(offtarget_csv) then offtarget_csv else ''}"
+candidates = []
+if offtarget_csv:
+    with open(offtarget_csv, 'r') as f:
+        for row in csv.DictReader(f):
+            if row.get('match_chrm', '') != chrom:
+                continue
+            pos = int(row.get('match_position', 0))
+            if not (start <= pos <= end):
+                continue
+            try:
+                dist = float(row.get('match_distance', 'inf'))
+            except ValueError:
+                dist = float('inf')
+            candidates.append((dist, row))
+
+protospacer = guide
+skip = False
+# NOTE: ties are only broken by mismatch count. Breaking ties by CDS
+# membership / distance-to-terminus would need a gene model (CDS
+# coordinates) that isn't part of the expected-edit JSON today.
+if not candidates:
+    warning = f"{'~{sample_id}'}: no guidescan hit for the edit guide within the target region; cannot verify or correct the protospacer for knock-knock"
+    skip = True
+else:
+    min_dist = min(d for d, _ in candidates)
+    if min_dist == 0:
+        warning = ""
+    else:
+        best = [row for d, row in candidates if d == min_dist]
+        if len(best) == 1:
+            protospacer = best[0].get('match_sequence', guide)[:len(guide)].upper()
+            warning = f"{'~{sample_id}'}: corrected protospacer for knock-knock from edit-spec guide {guide} to reference-matching {protospacer} ({int(min_dist)} mismatch(es) from spec)"
+        else:
+            warning = (
+                f"{'~{sample_id}'}: {len(best)} equally good candidate protospacer sites "
+                f"({int(min_dist)} mismatch(es)) within the target region; cannot pick one unambiguously, skipping knock-knock"
+            )
+            skip = True
+
+open("~{sample_id}_protospacer.txt", 'w').write(protospacer)
+open("~{sample_id}_skip_knock_knock.txt", 'w').write("true" if skip else "false")
+open("~{sample_id}_protospacer_warning.txt", 'w').write(warning)
+EOF
+  >>>
+
+  output {
+    String corrected_protospacer = read_string("~{sample_id}_protospacer.txt")
+    Boolean skip_knock_knock     = read_boolean("~{sample_id}_skip_knock_knock.txt")
+    String warning               = read_string("~{sample_id}_protospacer_warning.txt")
+  }
+
+  runtime {
+    docker: "~{runtime_attributes.container_registry}/pb_wdl_base@sha256:4b889a1f21a6a7fecf18820613cf610103966a93218de772caba126ab70a8e87"
+    cpu: 2
+    memory: "4 GiB"
+    disk: "20 GB"
+    preemptible: runtime_attributes.preemptible_tries
+    maxRetries: runtime_attributes.max_retries
+    awsBatchRetryAttempts: runtime_attributes.max_retries  # !UnknownRuntimeKey
+    zones: runtime_attributes.zones
+  }
+}

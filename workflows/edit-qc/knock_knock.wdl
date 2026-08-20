@@ -17,6 +17,8 @@ task knock_knock {
     flanking_bp: "Flanking bases extracted around the target region to build the local reference context. Must exceed 6000 (the buffer knock-knock uses when extracting the target window from the protospacer alignment)."
     threads: "Parallel worker processes passed to knock-knock parallel"
     mem_gb: "Memory in GiB"
+    corrected_protospacer: "Optional reference-matching protospacer; if provided and unambiguous, overrides the edit-spec guide sequence"
+    skip_knock_knock: "If true, skip knock-knock execution (unresolvable protospacer or empty payload)"
   }
 
   input {
@@ -29,6 +31,8 @@ task knock_knock {
     Int    flanking_bp = 10000
     Int    threads     = 4
     Int    mem_gb      = 16
+    String? corrected_protospacer
+    Boolean skip_knock_knock = false
     RuntimeAttributes runtime_attributes
   }
 
@@ -40,6 +44,25 @@ task knock_knock {
     # ── 1. Parse crispr_edit_json ──────────────────────────────────────────────
     python3 <<'PYEOF'
 import json, sys
+
+# Skip if unresolvable protospacer or other hard stop
+skip_knock_knock = ~{if skip_knock_knock then "True" else "False"}
+if skip_knock_knock:
+    sample_id = "~{sample_id}"
+    print("[kk_patch] skip_knock_knock=true — skipping knock-knock, writing stubs", file=sys.stderr)
+    open(f"{sample_id}_kk_outcome_list.txt",   'w').close()
+    open(f"{sample_id}_kk_outcome_counts.csv", 'w').close()
+    import base64
+    _png = base64.b64decode(
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=="
+    )
+    open(f"{sample_id}_kk_all_lengths.png", 'wb').write(_png)
+    import tarfile
+    for fn in [f"{sample_id}_kk_diagrams.tar.gz", f"{sample_id}_kk_first_examples.tar.gz"]:
+        with tarfile.open(fn, "w:gz"):
+            pass
+    open("skip_knock_knock", 'w').close()
+    sys.exit(0)
 
 with open("~{crispr_edit_json}") as f:
     data = json.load(f)
@@ -53,6 +76,10 @@ chrom     = target['chr']
 t_start   = target['start']
 t_end     = target['end']
 guide_seq = edit_info['guide']
+
+# Use corrected protospacer if provided (e.g. from resolve_protospacer task)
+if "~{if defined(corrected_protospacer) then corrected_protospacer else ''}" != "":
+    guide_seq = "~{if defined(corrected_protospacer) then corrected_protospacer else ''}"
 left_ha   = edit_info.get('left_ha',  '')
 payload   = edit_info.get('payload',  '')
 right_ha  = edit_info.get('right_ha', '')
