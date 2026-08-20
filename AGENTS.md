@@ -63,12 +63,14 @@ cluster**.
 6. **Don't run the workflow directly in the foreground, and don't skip the container build.**
    `launch.sh` Phase 1 prepulls/builds all container images (via `create_image_manifest.sh` +
    `populate_miniwdl_singularity_cache.sh`), including building the locally-built
-   `knock-knock` image (no prebuilt container exists) into the same `--cache-dir` — never
-   bypass it by calling `miniwdl run` on raw inputs. On a cold cache this phase can take
-   **up to ~5 hours**; pass a shared `--cache-dir` across runs to avoid repeating it. A
-   family run takes many hours on top of that, so launch it inside a **`screen`** (or
-   `tmux`) session so it survives logout; don't background it in a way that dies with the
-   shell.
+   `knock-knock` and `report-generator` images (neither has a prebuilt/pullable container)
+   into the same `--cache-dir` — never bypass it by calling `miniwdl run` on raw inputs. On a
+   cold cache this phase can take **up to ~5 hours**; pass a shared `--cache-dir` across runs
+   to avoid repeating it. A family run takes many hours on top of that, so launch it inside a
+   **`screen`** (or `tmux`) session so it survives logout; don't background it in a way that
+   dies with the shell. After a successful `--run`, `launch.sh` Phase 4 automatically
+   generates the HTML QC report (`<work_dir>/reports/`) via the locally-built
+   `report-generator` image — pass `--skip-report` to disable this.
 
 7. **Activate the conda environment before invoking `launch.sh`, not after.**
    `launch.sh`'s input-processing phase (`process_input_config.py`) runs in the caller's
@@ -114,16 +116,21 @@ cluster**.
 - `scripts/setup.sh` — one-time setup: fetch frozen bundle (delegates to fetch_resources.sh). Container images, including `knock-knock`, are built/prepulled separately by `launch.sh`.
 - `scripts/fetch_resources.sh` — user-facing: resumable, checksum-verified pull of the frozen Zenodo bundle.
 - `scripts/build_resource_bundle.sh` — **maintainer-only**: slow upstream pull → frozen bundle tarball for Zenodo.
-- `scripts/launch.sh` — stages inputs and (optionally `--run`) launches the workflow.
+- `scripts/launch.sh` — stages inputs and (optionally `--run`) launches the workflow, then
+  (unless `--skip-report`) auto-generates the HTML QC report on success.
 - `scripts/process_input_config.py` — BAM merge/strip/stage, called by launch.sh.
 - `scripts/create_image_manifest.sh` / `populate_miniwdl_singularity_cache.sh` — container prepull.
+- `scripts/hifi-wgs-editing-qc-report/` — **submodule**: the `hifi-wgs-editing-qc-report` repo
+  (separate dev cadence; `generate_reports.py` + its own `hifi-wgs-qc-report.def`). Built
+  locally by `launch.sh` Phase 1 into a `report-generator` image, invoked in Phase 4.
 - `my_inputs/` — real example input configs and expected-edit JSONs (use as references).
 - `scripts/archive.sh` — copy a finished run's outputs to long-term archive storage.
 - `docs/biohub-setup.md` — example HPC (SLURM) setup guide.
 
 ## Keeping the pipeline up to date
 
-This repo uses git submodules (`workflows/wdl-common`). To check for and pull updates:
+This repo uses git submodules (`workflows/wdl-common`, `scripts/hifi-wgs-editing-qc-report`).
+To check for and pull updates:
 
 ```bash
 git -C <repo> fetch && git -C <repo> status   # see if behind the remote
@@ -150,12 +157,17 @@ the `workflows/wdl-common` submodule isn't checked out. Fix with:
 git submodule update --init --recursive
 ```
 
+Similarly, if `launch.sh` prints `scripts/hifi-wgs-editing-qc-report submodule not
+initialized` and skips Phase 4, the report-generator submodule isn't checked out — same fix.
+This one is non-fatal (the workflow run itself still proceeds), unlike the `wdl-common`
+import failure above.
+
 ## Skills
 
 - **`prepare-edit-inputs`** — build & validate a run's input config and expected-edit JSONs
   (GenBank conversion, ref-map placeholder fixes, dbNSFP licensing, assembly reuse). Invoke
   whenever a user is setting up a new run or preparing input data.
-- **`run-and-monitor`** — launch via `launch.sh`, monitor logs sanely, triage failures
-  (when to auto-resubmit vs escalate), and generate the HTML QC report via the separate
-  `hifi-wgs-editing-qc-report` repo's `generate_reports.py`. Invoke when running, debugging,
-  or reporting on a workflow.
+- **`run-and-monitor`** — launch via `launch.sh` (which now auto-generates the HTML QC report
+  via the `hifi-wgs-editing-qc-report` submodule's `generate_reports.py` on success), monitor
+  logs sanely, triage failures (when to auto-resubmit vs escalate), and re-run report
+  generation manually when needed. Invoke when running, debugging, or reporting on a workflow.

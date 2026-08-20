@@ -6,8 +6,7 @@
 #   Phase 1: Setup scripts in current shell (prepull images, create work dir)
 #   Phase 2: Input processing in SLURM job (copy/merge/strip files)
 #   Phase 3: Optional workflow execution (if --run flag provided)
-#
-# TODO: Phase 4: Automatic report generation after workflow completion
+#   Phase 4: Automatic HTML report generation after a successful workflow run
 
 # Usage:
 #   ./launch.sh <input_config_json> [options]
@@ -21,6 +20,7 @@
 #   --tmp-dir <path>     Apptainer temp directory (default: <work_dir>/miniwdl_tmp)
 #   --miniwdl-cfg <path> Custom miniwdl.cfg file (default: <repo_root>/miniwdl.cfg)
 #   --run                Start miniwdl workflow after input processing
+#   --skip-report        Skip automatic HTML report generation after --run completes
 #   --help               Show this help message
 
 set -euo pipefail
@@ -43,6 +43,7 @@ show_help() {
 	  --tmp-dir <path>     Apptainer temp directory (default: <work_dir>/miniwdl_tmp)
 	  --miniwdl-cfg <path> Custom miniwdl.cfg file (default: <repo_root>/miniwdl.cfg)
 	  --run                Start miniwdl workflow after input processing
+	  --skip-report        Skip automatic HTML report generation after --run completes
 	  --help               Show this help message
 
 	Example input_config_json format:
@@ -73,6 +74,7 @@ CACHE_DIR=""
 TMP_DIR=""
 MINIWDL_CFG=""
 RUN_WORKFLOW=false
+SKIP_REPORT=false
 
 if [[ $# -lt 1 ]]; then
     show_help >&2
@@ -104,6 +106,10 @@ while [[ $# -gt 0 ]]; do
             ;;
         --run)
             RUN_WORKFLOW=true
+            shift
+            ;;
+        --skip-report)
+            SKIP_REPORT=true
             shift
             ;;
         --help)
@@ -228,6 +234,23 @@ bash scripts/create_image_manifest.sh
 echo "Prepulling container images to cache..."
 bash scripts/populate_miniwdl_singularity_cache.sh image_manifest.txt "$ACTUAL_CACHE_DIR/singularity_cache"
 
+# Retry under local /tmp if the build tmpdir's filesystem lacks xattr support.
+build_apptainer_image() {
+    local sif="$1"
+    local def="$2"
+    if apptainer build --force --fakeroot "$sif" "$def"; then
+        return 0
+    fi
+    echo "apptainer build failed (possibly missing xattr support on $APPTAINER_TMPDIR); retrying with build tmpdir under /tmp..." >&2
+    local fallback_tmp
+    fallback_tmp="$(mktemp -d /tmp/apptainer_build.XXXXXX)"
+    local status=0
+    APPTAINER_TMPDIR="$fallback_tmp" SINGULARITY_TMPDIR="$fallback_tmp" \
+        apptainer build --force --fakeroot "$sif" "$def" || status=$?
+    rm -rf "$fallback_tmp"
+    return $status
+}
+
 # Build the knock-knock image if it's not already in the shared cache. There is no
 # prebuilt/pullable knock-knock container, so (unlike the images above) it's built
 # locally from knock-knock.def. Uses the SAME singularity_cache dir as the prepulled
@@ -239,7 +262,65 @@ if [[ -f "$KK_SIF" ]]; then
     echo "knock-knock image already exists: $KK_SIF"
 else
     echo "Building knock-knock image (no prebuilt container; this can take a while)..."
-    apptainer build --fakeroot "$KK_SIF" "$REPO_ROOT/knock-knock.def"
+    build_apptainer_image "$KK_SIF" "$REPO_ROOT/knock-knock.def"
+fi
+
+# Build the report-generator image the same way. hifi-wgs-editing-qc-report is a separate
+# repo (its own dev cadence + heavy bioinformatics deps) brought in as a submodule at
+# scripts/hifi-wgs-editing-qc-report/, with no published container either, so it's built
+# locally into the same shared singularity_cache like knock-knock above. This is invoked
+# directly with `apptainer exec` in Phase 4 below (not a WDL task), so it doesn't need
+# miniwdl's docker___<name>.sif resolution naming.
+REPORT_REPO="$REPO_ROOT/scripts/hifi-wgs-editing-qc-report"
+REPORT_SIF="$ACTUAL_CACHE_DIR/singularity_cache/report-generator.sif"
+if [[ "$SKIP_REPORT" == "true" ]]; then
+    echo "Report generation disabled (--skip-report)."
+elif [[ ! -f "$REPORT_REPO/hifi-wgs-qc-report.def" ]]; then
+    echo "WARNING: scripts/hifi-wgs-editing-qc-report submodule not initialized (missing hifi-wgs-qc-report.def)."
+    echo "  Run: git submodule update --init --recursive"
+    echo "  Skipping automatic report generation for this run. Use --skip-report to silence this warning."
+    SKIP_REPORT=true
+else
+    # Staleness check: the submodule has its own dev cadence, and the .sif is a
+    # local build artifact that miniwdl/apptainer never re-derives automatically.
+    # If any tracked submodule file (code, .def/Dockerfile, reference_data/) is
+    # newer than the cached .sif, rebuild instead of silently running a stale image.
+    REPORT_STALE_FILE=""
+    if [[ -f "$REPORT_SIF" ]]; then
+        REPORT_STALE_FILE=$(cd "$REPORT_REPO" && git ls-files -z | xargs -0 -I{} find "{}" -newer "$REPORT_SIF" 2>/dev/null | head -n1)
+    fi
+    if [[ -f "$REPORT_SIF" && -z "$REPORT_STALE_FILE" ]]; then
+        echo "report-generator image already exists and is up to date: $REPORT_SIF"
+    else
+        if [[ -n "$REPORT_STALE_FILE" ]]; then
+            echo "report-generator image is stale (submodule file newer than .sif: $REPORT_STALE_FILE) - rebuilding."
+        fi
+        # reference_data/ is baked into the image via the .def file's %files stanza, so
+        # its contents must exist in the submodule checkout before the build. Both steps
+        # need bgzip/tabix from the conda environment (see guardrail 7).
+        # The report is a post-run convenience; a failure here must not take down the
+        # pipeline run itself, so degrade to --skip-report instead of aborting under set -e.
+        report_build_ok=true
+        if [[ ! -f "$REPORT_REPO/reference_data/GRCh38_alllowmapandsegdupregions.bed.gz" ]]; then
+            echo "Fetching GIAB GRCh38 difficult-mapping reference (one-time)..."
+            (cd "$REPORT_REPO" && bash download_giab_segdup.sh) || report_build_ok=false
+        fi
+        if [[ ! -f "$REPORT_REPO/reference_data/tp53_flaggable.csv.gz" ]]; then
+            echo "Building TP53 flaggable-mutation database (one-time)..."
+            (cd "$REPORT_REPO" && PYTHONPATH="$REPORT_REPO" python3 prepare_tp53_db.py) \
+                || report_build_ok=false
+        fi
+        if [[ "$report_build_ok" == "true" ]]; then
+            echo "Building report-generator image (no prebuilt container; this can take a while)..."
+            (cd "$REPORT_REPO" && build_apptainer_image "$REPORT_SIF" hifi-wgs-qc-report.def) || report_build_ok=false
+        fi
+        if [[ "$report_build_ok" != "true" ]]; then
+            echo "WARNING: report-generator image build failed. Continuing without automatic report" >&2
+            echo "  generation; the workflow run itself is unaffected. Re-run generate_reports.py" >&2
+            echo "  manually once the build issue is resolved." >&2
+            SKIP_REPORT=true
+        fi
+    fi
 fi
 
 # Create work directory structure
@@ -340,7 +421,26 @@ if [[ "$RUN_WORKFLOW" == "true" ]]; then
     echo "NOTE: Make sure your conda environment with miniwdl is activated"
     echo ""
     cd "$REPO_ROOT"
-    bash "$WORK_DIR/run_workflow.sh"
+    if bash "$WORK_DIR/run_workflow.sh"; then
+        echo ""
+        echo "=== Phase 4: Report Generation ==="
+        if [[ "$SKIP_REPORT" == "true" ]]; then
+            echo "Report generation skipped."
+        else
+            echo "Generating HTML QC report..."
+            if apptainer exec --pwd /app --bind "$WORK_DIR" "$REPORT_SIF" \
+                python /app/generate_reports.py "$WORK_DIR/outputs/_LAST" \
+                -o "$WORK_DIR/reports" --verbose; then
+                echo "Report generated: $WORK_DIR/reports"
+            else
+                echo "WARNING: report generation failed; workflow outputs are still valid." >&2
+                echo "  Re-run manually: apptainer exec --pwd /app --bind $WORK_DIR $REPORT_SIF python /app/generate_reports.py $WORK_DIR/outputs/_LAST -o $WORK_DIR/reports" >&2
+            fi
+        fi
+    else
+        echo "Workflow run failed; no reports generated." >&2
+        exit 1
+    fi
 else
     echo "Workflow execution skipped (use --run flag to auto-start)"
     echo ""

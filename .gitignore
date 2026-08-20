@@ -48,3 +48,4 @@ workflows/snakemake
 .env
 editing-qc-resources-*/
 GRCh38.*_map.*.template.tsv
+__pycache__

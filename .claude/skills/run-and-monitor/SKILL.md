@@ -45,13 +45,14 @@ conda activate argus-lr-wdl
 bash <name>/run_workflow.sh
 ```
 
-`launch.sh` phases: (1) prepull/build container images (incl. the locally-built `knock-knock`
-image) to the cache, (2) SLURM job that merges/strips/stages BAMs via
-`process_input_config.py`, (3) write `run_workflow.sh` and optionally launch. **Do not bypass
-phase 1** by calling `miniwdl run` on raw inputs — the container build is mandatory, and on a
-cold cache can take up to ~5 hours. A family run is long on top of that; start it in
-`screen`/`tmux` so it isn't killed at logout, rather than foregrounding or naively
-backgrounding it.
+`launch.sh` phases: (1) prepull/build container images (incl. the locally-built
+`knock-knock` and `report-generator` images) to the cache, (2) SLURM job that
+merges/strips/stages BAMs via `process_input_config.py`, (3) write `run_workflow.sh` and
+optionally launch, (4) on a successful `--run`, auto-generate the HTML QC report (see
+"Generating the HTML QC report" below; `--skip-report` disables it). **Do not bypass phase 1**
+by calling `miniwdl run` on raw inputs — the container build is mandatory, and on a cold cache
+can take up to ~5 hours. A family run is long on top of that; start it in `screen`/`tmux` so
+it isn't killed at logout, rather than foregrounding or naively backgrounding it.
 
 ## Output directory structure (know this to avoid expensive find/grep)
 
@@ -224,21 +225,28 @@ self-contained and needs no rebasing (see `--rewrite-base-path` note below).
 
 ## Generating the HTML QC report
 
-Report generation is a **separate repository**,
-[`hifi-wgs-editing-qc-report`](https://github.com/czbiohub-sf/hifi-wgs-editing-qc-report) —
-not part of this repo, and not invoked by `launch.sh`/`archive.sh`. The user must have it
-cloned and its own environment installed/activated separately; don't try to install or clone
-it yourself unless asked.
+Report generation now runs **automatically** as Phase 4 of `launch.sh --run`, right after a
+successful workflow run: it builds (once, cached) a `report-generator` image from the
+`scripts/hifi-wgs-editing-qc-report/` submodule and runs it against `<work_dir>/outputs/_LAST`,
+writing HTML output to `<work_dir>/reports/`. Pass `--skip-report` to `launch.sh` to disable
+this. If the submodule isn't checked out, `launch.sh` warns and skips Phase 4 without failing
+the run — fix with `git submodule update --init --recursive` (see `AGENTS.md`).
 
-Once the user has activated that repo's environment, report generation is:
+Report generation only fails soft: a failed Phase 4 prints a warning and the manual re-run
+command, but does not fail `launch.sh` or discard the (successful, expensive) workflow run.
+
+### Manual / re-run invocation
+
+Useful for re-running against an `archive.sh` output, retrying after fixing a report-repo bug,
+or generating reports without a full `launch.sh --run`:
 
 ```bash
-python generate_reports.py /data/wgs_pipeline_output -o /data/qc_reports --verbose
+apptainer exec --bind <work_dir> <cache_dir>/singularity_cache/report-generator.sif \
+    python /app/generate_reports.py <pipeline_dir> -o <output_dir> --verbose
 ```
 
-- First positional arg: the pipeline output dir — an `archive.sh` output (recommended for a
-  finished run), or a live `launch.sh` work dir's `outputs/_LAST` (anything containing
-  `outputs.json`/`out/`).
+- `<pipeline_dir>`: an `archive.sh` output (recommended for a finished run), or a live
+  `launch.sh` work dir's `outputs/_LAST` (anything containing `outputs.json`/`out/`).
 - `-o`: report output directory.
 - **`--rewrite-base-path` is usually NOT needed anymore.** `archive.sh` already rewrites
   `outputs.json` to relative paths at archive time, and a live `outputs/_LAST` dir's absolute

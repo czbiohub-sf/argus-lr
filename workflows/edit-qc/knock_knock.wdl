@@ -83,7 +83,29 @@ with open('donor.fasta', 'w') as f:
 print(f"Target:  {symbol} at {chrom}:{t_start}-{t_end}", file=sys.stderr)
 print(f"Guide:   {guide_seq}", file=sys.stderr)
 print(f"Donor:   {len(donor_seq)} bp  ({len(ctx_before)} ctx_5p + {len(left_ha)} HA_L + {len(payload)} payload + {len(right_ha)} HA_R + {len(ctx_after)} ctx_3p)", file=sys.stderr)
+
+# knock-knock requires an HDR donor; DEL/SNV edits with no payload have nothing
+# for it to classify.  Write empty stub outputs and signal bash to exit cleanly.
+if not payload:
+    sample_id = "~{sample_id}"
+    print("[kk_patch] payload is empty — skipping knock-knock, writing stubs", file=sys.stderr)
+    open(f"{sample_id}_kk_outcome_list.txt",   'w').close()
+    open(f"{sample_id}_kk_outcome_counts.csv", 'w').close()
+    # minimal 1×1 transparent PNG
+    import base64
+    _png = base64.b64decode(
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=="
+    )
+    open(f"{sample_id}_kk_all_lengths.png", 'wb').write(_png)
+    import tarfile
+    for fn in [f"{sample_id}_kk_diagrams.tar.gz", f"{sample_id}_kk_first_examples.tar.gz"]:
+        with tarfile.open(fn, "w:gz"):
+            pass
+    open("skip_knock_knock", 'w').close()
 PYEOF
+
+    # Python wrote this sentinel when donor_seq is empty (DEL/SNV with no payload).
+    if [ -f skip_knock_knock ]; then exit 0; fi
 
     SYMBOL=$(cat symbol.txt)
     CHROM=$(cat chrom.txt)
