@@ -243,19 +243,20 @@ with open("~{offtarget_csv}", 'r') as infile, \
         except ValueError:
             distance = float('inf')
 
-        # Track best match (minimum distance) for expected cut site
-        if best_match is None or distance < best_match['distance']:
+        # Skip the on-target match by genomic overlap; guidescan often reports distance > 0 here too
+        is_on_target = False
+        for target_chr, target_start, target_end in on_target_regions:
+            if chrom == target_chr and target_start <= pos <= target_end:
+                is_on_target = True
+                break
+
+        # Track best match within the target region (minimum distance) for expected cut site;
+        # a lower-distance hit elsewhere in the genome must not be mistaken for the on-target
+        if is_on_target and (best_match is None or distance < best_match['distance']):
             best_match = {'chrom': chrom, 'pos': pos, 'strand': strand, 'distance': distance}
 
-        # Skip on-target matches (distance 0 and overlapping expected edit)
-        if distance == 0:
-            is_on_target = False
-            for target_chr, target_start, target_end in on_target_regions:
-                if chrom == target_chr and target_start <= pos <= target_end:
-                    is_on_target = True
-                    break
-            if is_on_target:
-                continue
+        if is_on_target:
+            continue
 
         # Calculate BED start and end (0-based): adjust match_position by -1
         grna_length = 20
