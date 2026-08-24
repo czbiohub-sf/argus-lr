@@ -17,8 +17,8 @@ off-target edits and loss-of-heterozygosity around the cut site, and classifying
 [knock-knock](https://github.com/jeffhussmann/knock-knock)), on top of the inherited
 variant-calling core. Argus LR is not affiliated with or endorsed by Pacific Biosciences. 
 
-- Docker images used by this workflow are defined in [the wdl-dockerfiles repo](../../../wdl-dockerfiles). Images are hosted in PacBio's [quay.io repo](https://quay.io/organization/pacbio).
-- Common tasks that may be reused within or between workflows are defined in [the wdl-common repo](../../../wdl-common). Note: `wdl-common` is inherited from upstream and not actively maintained by Argus LR.
+- Most Docker images used by this workflow are defined in PacBio's [wdl-dockerfiles repo](https://github.com/PacificBiosciences/wdl-dockerfiles) and hosted in PacBio's [quay.io repo](https://quay.io/organization/pacbio). The `knock-knock` and `report-generator` images have no published equivalent and are built locally by `launch.sh` before the run starts; on a cold cache that build can take several hours.
+- Common tasks that may be reused within or between workflows are defined in PacBio's [wdl-common repo](https://github.com/PacificBiosciences/wdl-common). Note: `wdl-common` is inherited from upstream and not actively maintained by Argus LR.
 
 ## Workflow
 
@@ -58,38 +58,30 @@ On some backends, you may be able to make use of a GPU to accelerate the DeepVar
 
 ## Reference datasets and associated workflow files
 
-Reference datasets are hosted publicly for use in the pipeline. For data locations, see the backend-specific documentation and template inputs files for each backend with paths to publicly hosted reference files filled out.
+Reference datasets are distributed as a single frozen bundle fetched by `./scripts/setup.sh`; see
+[Workflow inputs](#workflow-inputs) below.
 
 ## Setting up and executing the workflow
 
-1. [Select a backend environment](#selecting-a-backend)
-2. [Configure a workflow execution engine in the chosen environment](#configuring-a-workflow-engine-and-container-runtime)
-3. [Fill out the inputs JSON file for your cohort](#filling-out-the-inputs-json)
-4. [Run the workflow](#running-the-workflow)
+1. [Set up the execution environment](#execution-environment)
+2. [Fill out the inputs JSON file for your cohort](#filling-out-the-inputs-json)
+3. [Run the workflow](#running-the-workflow)
 
-### Selecting a backend
+### Execution environment
 
-The workflow can be run on Azure, AWS, GCP, or HPC. Your choice of backend will largely be determined by the location of your data.
+Argus LR targets **[`miniwdl`](https://miniwdl.readthedocs.io/en/latest/getting_started.html) with
+apptainer/singularity on an HPC SLURM cluster**, via the
+[`miniwdl-slurm`](https://github.com/miniwdl-ext/miniwdl-slurm) plugin. That is the configuration
+the pipeline is developed and tested against, and the one the documentation assumes. See
+[docs/backend-hpc.md](./docs/backend-hpc.md) for cluster setup and
+[docs/biohub-setup.md](./docs/biohub-setup.md) for a worked example.
 
-For backend-specific configuration, see the relevant documentation:
+A `miniwdl.cfg` is required before `launch.sh` will run. Templates live at
+[backends/hpc/miniwdl.cfg](./backends/hpc/miniwdl.cfg) (generic) and
+[backends/hpc/miniwdl.biohub.cfg](./backends/hpc/miniwdl.biohub.cfg); point `launch.sh` at one with
+`--miniwdl-cfg`, or keep your own at `~/.config/miniwdl.cfg`.
 
-- [Azure](./docs/backend-azure.md)
-- [AWS](./docs/backend-aws-healthomics.md)
-- [GCP](./docs/backend-gcp.md)
-- [HPC](./docs/backend-hpc.md)
-
-### Configuring a workflow engine and container runtime
-
-An execution engine is required to run workflows. Two popular engines for running WDL-based workflows are [`miniwdl`](https://miniwdl.readthedocs.io/en/latest/getting_started.html) and [`Cromwell`](https://cromwell.readthedocs.io/en/stable/tutorials/FiveMinuteIntro/).
-
-Because workflow dependencies are containerized, a container runtime is required. This workflow has been tested with [Docker](https://docs.docker.com/get-docker/) and [Singularity](https://docs.sylabs.io/guides/3.10/user-guide/) container runtimes.
-
-See the backend-specific documentation for details on setting up an engine.
-
-| Engine | [Azure](./docs/backend-azure.md) | [AWS](./docs/backend-aws-healthomics.md) | [GCP](./docs/backend-gcp.md) | [HPC](./docs/backend-hpc.md) |
-| :- | :- | :- | :- | :- |
-| [**miniwdl**](https://github.com/chanzuckerberg/miniwdl#scaling-up) | _Unsupported_ | Supported via [AWS HealthOmics](https://aws.amazon.com/healthomics/) | _Unsupported_ | (SLURM only) Supported via the [`miniwdl-slurm`](https://github.com/miniwdl-ext/miniwdl-slurm) plugin |
-| [**Cromwell**](https://cromwell.readthedocs.io/en/stable/backends/Backends/) | Supported via [Cromwell on Azure](https://github.com/microsoft/CromwellOnAzure) | _Unsupported_ | Supported via Google's [Pipelines API](https://cromwell.readthedocs.io/en/stable/backends/Google/) | Supported - [Configuration varies depending on HPC infrastructure](https://cromwell.readthedocs.io/en/stable/tutorials/HPCIntro/) |
+Other (cloud) backends are inherited from upstream and **not maintained here**.  Expect some manual launch configuration.
 
 ### Filling out the inputs JSON
 
@@ -126,7 +118,8 @@ See [scripts/README.md](scripts/README.md) for detailed launcher script document
 
 #### Run directly using miniwdl (HPC with SLURM)
 
-If not using the launcher script, you can run miniwdl directly:
+If not using the launcher script, you can run miniwdl directly, but note that inputs must
+already be staged under the run directory, which is what `launch.sh` exists to do:
 
 ```bash
 miniwdl run --verbose \
@@ -136,14 +129,20 @@ miniwdl run --verbose \
   -i input_config.json
 ```
 
-**Note**: Argus LR is primarily tested with miniwdl on HPC/SLURM environments. Support for other backends (Azure, GCP, AWS) may be limited.
+A family run takes many hours, so launch it inside a `screen` or `tmux` session.
 
 ### Generating QC reports
 
-HTML QC reports are generated by a separate repository,
-[hifi-wgs-editing-qc-report](https://github.com/czbiohub-sf/hifi-wgs-editing-qc-report); it is
-not part of Argus LR and not invoked by `launch.sh`. Clone it and install/activate its own
-environment, then point it at a finished run's output directory:
+After a successful `--run`, `launch.sh` generates the HTML QC report automatically into
+`<work_dir>/reports/`. Pass `--skip-report` to disable it.
+
+The report generator lives in a separate repository,
+[hifi-wgs-editing-qc-report](https://github.com/czbiohub-sf/hifi-wgs-editing-qc-report), included
+here as the `scripts/hifi-wgs-editing-qc-report` submodule and built into a `report-generator`
+image alongside the workflow's other containers. If the submodule isn't checked out, `launch.sh`
+says so and skips report generation while still running the workflow itself.
+
+To regenerate a report later, or to build one from an archived run, invoke the generator directly:
 
 ```bash
 python generate_reports.py <pipeline_output_dir> -o <report_output_dir>
@@ -202,15 +201,26 @@ At a high level, we have two types of input files:
 
 See [example_expected_edit.json](example_inputs/example_expected_edit.json) for the expected edit file format, or use the provided `genbank_to_crispr_json.py` helper script to generate edit descriptions from GenBank files.
 
-The resource bundle containing the GRCh38 reference and other files used in this workflow can be downloaded from Zenodo:
+The resource bundle containing the GRCh38 reference and the other files used by this workflow is a
+single frozen archive on Zenodo:
 
-[<img src="https://zenodo.org/badge/DOI/10.5281/zenodo.17086906.svg" alt="10.5281/zenodo.17086906">](https://zenodo.org/records/17086906)
+[<img src="https://zenodo.org/badge/DOI/10.5281/zenodo.20856447.svg" alt="10.5281/zenodo.20856447">](https://zenodo.org/records/20856447)
 
-Template map files are provided at the repository root: `GRCh38.ref_map.v3p1p0.template.tsv`, `GRCh38.tertiary_map.v3p1p0.template.tsv`, and `GRCh38.somatic_map.v3p1p0.template.tsv`. After downloading the reference bundle, update the paths in these templates to point to your local copies.
+Run `./scripts/setup.sh` to fetch it. The download is resumable and checksum-verified, and on
+completion it writes ready-to-use map files at the repository root —
+`GRCh38.ref_map.v3p1p0.template.tsv`, `GRCh38.tertiary_map.v3p1p0.template.tsv`, and
+`GRCh38.somatic_map.v3p1p0.template.tsv`.
+
+One exception: dbNSFP is license-gated and cannot be redistributed in the bundle. Supply it
+with `scripts/fetch_resources.sh --dbnsfp`, which patches the somatic map in place
+without re-downloading anything else. Until then the workflow skips
+the annotation steps that depend on them.
+
+Resource versions, URLs, and checksums are pinned in [resources/manifest.tsv](resources/manifest.tsv).
 
 # Tool versions and Docker images
 
-Docker images definitions used by this workflow can be found in [the wdl-dockerfiles repository](../../../wdl-dockerfiles/). Images are hosted in PacBio's [quay.io repo](https://quay.io/organization/pacbio). Docker images used in the workflow are pinned to specific versions by referring to their digests rather than tags.
+Docker image definitions used by this workflow can be found in PacBio's [wdl-dockerfiles repository](https://github.com/PacificBiosciences/wdl-dockerfiles). Images are hosted in PacBio's [quay.io repo](https://quay.io/organization/pacbio). Docker images used in the workflow are pinned to specific versions by referring to their digests rather than tags. The exceptions are `knock-knock` and `report-generator`, which are built locally from `knock-knock.def` and the report submodule's `hifi-wgs-qc-report.def`.
 
 The Docker image used by a particular step of the workflow can be identified by looking at the `docker` key in the `runtime` block for the given task. Images can be referenced in the following table by looking for the name after the final `/` character and before the `@sha256:...`. For example, the image referred to here is "align_hifiasm":
 > ~{runtime_attributes.container_registry}/pb_wdl_base@sha256:4b889a1f ... b70a8e87
