@@ -49,3 +49,4 @@ workflows/snakemake
 editing-qc-resources-*/
 GRCh38.*_map.*.template.tsv
 __pycache__
+scripts/__pycache__
