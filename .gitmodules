@@ -3,4 +3,4 @@
 	url = https://github.com/PacificBiosciences/wdl-common.git
 [submodule "scripts/hifi-wgs-editing-qc-report"]
 	path = scripts/hifi-wgs-editing-qc-report
-	url = git@github.com:czbiohub-sf/hifi-wgs-editing-qc-report.git
+	url = https://github.com/czbiohub-sf/hifi-wgs-editing-qc-report.git
