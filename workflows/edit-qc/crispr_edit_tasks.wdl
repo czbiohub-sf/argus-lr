@@ -1046,6 +1046,7 @@ task build_group_consensus {
     mask_min_support:  "Mask consensus positions where plurality support <= this AND coverage >= mask_min_coverage"
     mask_min_coverage: "Coverage threshold for masking (see mask_min_support)"
     min_minor_frac:    "Sub-haplotype variable site: each allele (incl. gaps) must reach >= 2 reads AND this fraction of covered (non-N) reads. Rejects recurrent low-frequency HiFi indel/substitution noise; lower it to detect rarer real subclones."
+    homopolymer_bp_per_extra_read: "Extra corroborating reads required per this many bp of homopolymer/repeat run length, on top of min_minor_frac. HiFi indel error scales with repeat length, so long runs need more support before a length-shift counts as a real sub-haplotype. Lower to allow rarer long-repeat subclones."
   }
 
   input {
@@ -1056,6 +1057,7 @@ task build_group_consensus {
     Int mask_min_support  = 2
     Int mask_min_coverage = 5
     Float min_minor_frac  = 0.2
+    Int homopolymer_bp_per_extra_read = 6
     RuntimeAttributes runtime_attributes
   }
 
@@ -1183,7 +1185,35 @@ def retained_columns(seqs_dict):
             cols.append(col)
     return cols
 
-def cluster_haplotypes(msa_seqs, cols=None, min_minor_frac=~{min_minor_frac}):
+def homopolymer_run_length(seqs_dict, col):
+    """Length (in columns) of the contiguous same-base run containing `col`,
+    using the plurality non-gap base per column as the backbone. Returns 0 if
+    `col` isn't part of a repeat (backbone base differs from its neighbors)."""
+    rnames = list(seqs_dict.keys())
+    width  = len(next(iter(seqs_dict.values())))
+
+    def backbone_base(c):
+        freq = {}
+        for r in rnames:
+            b = seqs_dict[r][c]
+            if b not in ('-', 'N'):
+                freq[b] = freq.get(b, 0) + 1
+        return max(freq.items(), key=lambda x: x[1])[0] if freq else None
+
+    base = backbone_base(col)
+    if base is None:
+        return 0
+    start = col
+    while start - 1 >= 0 and backbone_base(start - 1) == base:
+        start -= 1
+    end = col
+    while end + 1 < width and backbone_base(end + 1) == base:
+        end += 1
+    run_len = end - start + 1
+    return run_len if run_len > 1 else 0
+
+def cluster_haplotypes(msa_seqs, cols=None, min_minor_frac=~{min_minor_frac},
+                        homopolymer_bp_per_extra_read=~{homopolymer_bp_per_extra_read}):
     """
     Detect variable sites and cluster reads by identical allele vector
     (Hamming = 0, skipping N positions only).  Returns {read_name: hap_label}
@@ -1196,6 +1226,13 @@ def cluster_haplotypes(msa_seqs, cols=None, min_minor_frac=~{min_minor_frac}):
     The fractional floor rejects recurrent low-frequency indel/substitution
     noise (e.g. a 2-of-43 spurious gap) while the absolute floor still
     requires corroboration.
+
+    For columns inside a homopolymer/tandem-repeat run, the absolute floor is
+    raised by (run_length // homopolymer_bp_per_extra_read) extra reads. HiFi
+    polymerase-slippage indel error rate rises with repeat length, so a
+    length-shift within a long run needs more corroborating reads than a
+    plain substitution or a short indel to be trusted as a real sub-haplotype
+    rather than recurrent slippage noise.
 
     A read whose allele vector is unique (a 1-read "cluster", most likely a
     private error) is folded into its nearest >= 2-read cluster rather than
@@ -1221,8 +1258,10 @@ def cluster_haplotypes(msa_seqs, cols=None, min_minor_frac=~{min_minor_frac}):
                 n_cov  += 1
         if n_cov == 0:
             continue
+        run_len   = homopolymer_run_length(msa_seqs, col)
+        min_count = 2 + (run_len // homopolymer_bp_per_extra_read if run_len else 0)
         qual = sum(1 for cnt in freq.values()
-                   if cnt >= 2 and cnt >= min_minor_frac * n_cov)
+                   if cnt >= min_count and cnt >= min_minor_frac * n_cov)
         if qual >= 2:
             var_cols.append(col)
 
