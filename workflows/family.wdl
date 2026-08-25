@@ -220,6 +220,15 @@ workflow humanwgs_family {
           crispr_edit_json = select_first([sample.expected_edit]),
           runtime_attributes = default_runtime_attributes
       }
+
+      # Step 4: Resolve protospacer for knock-knock (handle guide/reference mismatch)
+      call OffTarget.resolve_protospacer {
+        input:
+          sample_id = sample.sample_id,
+          offtarget_csv = guidescan_enumerate.offtarget_csv,
+          crispr_edit_json = select_first([sample.expected_edit]),
+          runtime_attributes = default_runtime_attributes
+      }
     }
 
     # CNVpytor Manhattan plot generation for all samples
@@ -362,14 +371,17 @@ workflow humanwgs_family {
       }
 
       # knock-knock HDR outcome classification (uses edit-QC filtered reads, no BAM dependency)
+      # Use corrected protospacer from guidescan if available and unambiguous
       call KnockKnock.knock_knock {
         input:
-          sample_id          = sample_id[sample_index],
-          crispr_edit_json   = select_first([family.samples[sample_index].expected_edit]),
-          region_reads_fastq = select_first([crispr_edit_qc.filtered_reads_fastq[sample_index]]),
-          ref_fasta          = ref_map["fasta"],        # !FileCoercion
-          ref_fasta_index    = ref_map["fasta_index"],  # !FileCoercion
-          runtime_attributes = default_runtime_attributes
+          sample_id             = sample_id[sample_index],
+          crispr_edit_json      = select_first([family.samples[sample_index].expected_edit]),
+          region_reads_fastq    = select_first([crispr_edit_qc.filtered_reads_fastq[sample_index]]),
+          ref_fasta             = ref_map["fasta"],        # !FileCoercion
+          ref_fasta_index       = ref_map["fasta_index"],  # !FileCoercion
+          corrected_protospacer = resolve_protospacer.corrected_protospacer[sample_index],
+          skip_knock_knock      = resolve_protospacer.skip_knock_knock[sample_index],
+          runtime_attributes    = default_runtime_attributes
       }
 
       # Parent: run edit QC at same locus (child's edit JSON) then annotate consensus
@@ -1004,6 +1016,9 @@ workflow humanwgs_family {
     Array[File?] offtarget_csv        = guidescan_enumerate.offtarget_csv
     Array[File?] offtarget_bed        = convert_offtarget_to_bed.offtarget_bed
 
+    # Protospacer resolution for knock-knock
+    Array[String?] protospacer_warning = resolve_protospacer.warning
+
     # CNVpytor outputs
     Array[File] cnvpytor_pytor_file      = cnvpytor_plot.pytor_file
     Array[File] cnvpytor_calls_tsv       = cnvpytor_plot.calls_tsv
@@ -1014,7 +1029,8 @@ workflow humanwgs_family {
       [
         process_trgt_catalog.msg,
         flatten(upstream.msg),
-        flatten(downstream.msg)
+        flatten(downstream.msg),
+        select_all(protospacer_warning)
       ]
     )
 
