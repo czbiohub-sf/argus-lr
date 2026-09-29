@@ -10,14 +10,14 @@ Goal: produce a valid `input_config.json` (+ per-sample expected-edit JSONs) tha
 
 ## 0. Preflight: is the reference data present?
 
-Before anything else, confirm the resource bundle has been fetched (see AGENTS.md guardrail 1).
-`scripts/setup.sh` (or `scripts/fetch_resources.sh` directly) pulls the frozen Zenodo bundle
-into `editing-qc-resources-v3.1.0/` and writes populated map files
+Before anything else, confirm the reference resources have been downloaded (see AGENTS.md guardrail 1).
+`scripts/setup.sh` (or `scripts/fetch_resources.sh` directly) downloads the resources listed in
+`resources/manifest.tsv` from their original hosts into `editing-qc-resources-v3.1.0/` and writes populated map files
 `GRCh38.{ref,tertiary,somatic}_map.v3p1p0.template.tsv` at the repo root:
 - Check `editing-qc-resources-v3.1.0/` exists and the absolute paths inside
   `GRCh38.ref_map.v3p1p0.template.tsv` resolve to real files.
-- **`<prefix>` placeholders:** the in-bundle `*.template.tsv` files contain `<prefix>/...`
-  paths; `fetch_resources.sh` substitutes the absolute bundle path when writing the populated
+- **`<prefix>` placeholders:** the in-tree `*.template.tsv` files contain `<prefix>/...`
+  paths; `fetch_resources.sh` substitutes the absolute resource-tree path when writing the populated
   `*.template.tsv`. If you still see `<prefix>` in a populated map file, the fetch never ran — tell the
   user to run `scripts/setup.sh`. Do not hand-edit placeholders into guessed absolute paths.
 
@@ -76,7 +76,7 @@ Resolution rules that recur regardless of format:
 
 ## 1. dbNSFP licensing (do this once, flag every time)
 
-dbNSFP is **license-gated and deliberately NOT in the frozen bundle** (academic-free /
+dbNSFP is **license-gated and not downloaded by `fetch_resources.sh`** (academic-free /
 commercial-licensed). The pinned version lives in `resources/manifest.tsv` (`dbnsfp_ver`).
 **Academic users register at https://www.dbnsfp.org/download, obtain the pinned version**,
 build the bgzip+tabix `_grch38.gz` file, then re-run the fetch step pointing at it:

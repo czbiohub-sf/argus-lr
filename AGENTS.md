@@ -16,20 +16,20 @@ cluster**.
 ## Hard guardrails (must hold even when no skill is invoked)
 
 1. **Verify prerequisite reference data before doing anything that runs the workflow.**
-   `scripts/setup.sh` (→ `scripts/fetch_resources.sh`) pulls a **single frozen Zenodo bundle**
-   (resumable, checksum-verified) into `editing-qc-resources-v3.1.0/` and writes populated map
+   `scripts/setup.sh` (→ `scripts/fetch_resources.sh`) downloads every resource in
+   `resources/manifest.tsv` **directly from its original host** (resumable, parallel) into `editing-qc-resources-v3.1.0/` and writes populated map
    files `GRCh38.{ref,tertiary,somatic}_map.v3p1p0.template.tsv` at the repo root with absolute
    paths (same filename as before, now holding substituted absolute paths).
-   If the bundle dir or the paths referenced inside the map files are **missing, STOP and tell
+   If the resource dir or the paths referenced inside the map files are **missing, STOP and tell
    the user to run `scripts/setup.sh`** — never fabricate or guess reference paths.
    - Versions are pinned in `resources/manifest.tsv` (the single source of truth).
-   - **dbNSFP is license-gated and not in the bundle** — the user supplies it via
+   - **dbNSFP is license-gated and not downloaded by the script** — the user supplies it via
      `fetch_resources.sh --dbnsfp`; until then its somatic-map entries are left blank and
      the workflow *skips* dbNSFP-dependent annotation steps (incl. BCOR loss-of-function
      reporting) rather than failing. Re-running `fetch_resources.sh --dbnsfp` later patches
-     the map in place without re-downloading the rest of the bundle.
-   - Rebuilding the bundle for a new version is a **maintainer** task via
-     `scripts/build_resource_bundle.sh` (the slow upstream pull) — never run that during setup.
+     the map in place without re-downloading anything else.
+   - This repo does not redistribute third-party data; never add a mirror or upload of these
+     resources.
 
 2. **Never read pipeline logs in full.** `workflow.log` and task stderr are enormous and
    highly repetitive. Always `grep -E "ERROR|FAILED|failed"`, `tail`, or scope to one
@@ -113,9 +113,8 @@ cluster**.
     no effect on the actual final reported variants.
 - `genbank_to_crispr_json.py` — Benchling GenBank → expected-edit JSON converter.
 - `resources/manifest.tsv` — **single source of truth** for resource versions/URLs/checksums.
-- `scripts/setup.sh` — one-time setup: fetch frozen bundle (delegates to fetch_resources.sh). Container images, including `knock-knock`, are built/prepulled separately by `launch.sh`.
-- `scripts/fetch_resources.sh` — user-facing: resumable, checksum-verified pull of the frozen Zenodo bundle.
-- `scripts/build_resource_bundle.sh` — **maintainer-only**: slow upstream pull → frozen bundle tarball for Zenodo.
+- `scripts/setup.sh` — one-time setup: download resources (delegates to fetch_resources.sh). Container images, including `knock-knock`, are built/prepulled separately by `launch.sh`.
+- `scripts/fetch_resources.sh` — resumable parallel download of every resource in the manifest from its original host; writes the map files.
 - `scripts/launch.sh` — stages inputs and (optionally `--run`) launches the workflow, then
   (unless `--skip-report`) auto-generates the HTML QC report on success.
 - `scripts/process_input_config.py` — BAM merge/strip/stage, called by launch.sh.

@@ -84,18 +84,16 @@ If compute nodes cannot reach the internet, use `./scripts/populate_miniwdl_sing
 cromwell run workflows/family.wdl --input <inputs_json_file>
 ```
 
-## Reference data bundle
+## Reference data
 
-[<img src="https://zenodo.org/badge/DOI/10.5281/zenodo.20856447.svg" alt="10.5281/zenodo.20856447">](https://zenodo.org/records/20856447)
-
-Reference data (~46 GB) is hosted on Zenodo. The download is resumable and checksum-verified; it typically takes 15–30 minutes depending on network speed.
+Reference data (~46 GB) is downloaded from the original hosts listed in [resources/manifest.tsv](../resources/manifest.tsv). Downloads are resumable and run in parallel. Duration depends on the upstream hosts' speed; the AnnotSV install step is the slowest.
 
 Container images — including the locally-built `knock-knock` image, which has no prebuilt
 container — are handled separately by `launch.sh` Phase 1, prepulled/built into `--cache-dir`
 automatically. A cold cache can take up to ~5 hours; pass a shared `--cache-dir` so later
 runs reuse it.
 
-Before running setup, obtain dbNSFP (license-gated, not in bundle). dbNSFP is required for
+Before running setup, obtain dbNSFP (license-gated, not downloaded by the script). dbNSFP is required for
 somatic variant annotation. Request a licensed copy from
 [https://www.dbnsfp.org/download](https://www.dbnsfp.org/download). You need the **GRCh38
 BGZF files** listed under _"dbNSFP variants in BGZF format for VEP and SnpEff annotation
@@ -108,10 +106,10 @@ Have the path ready before running setup — passing it via `--dbnsfp` avoids re
 full download a second time. If you cannot obtain dbNSFP yet, setup will complete with the
 `dbnsfp_file`/`dbnsfp_file_index` entries in the somatic map left blank, and the workflow
 skips the dbNSFP-dependent annotation steps (including BCOR loss-of-function reporting)
-rather than fail. Add it later, without re-downloading the rest of the bundle, via
+rather than fail. Add it later, without re-downloading anything else, via
 `./scripts/fetch_resources.sh --dbnsfp /path/to/dbNSFP5.3.1a_grch38.gz`.
 
-Download the bundle (~46 GB, resumable, typically 15–30 min):
+Download the resources (~46 GB, resumable):
 
 ```bash
 # Recommended: pass dbNSFP in the same invocation
@@ -124,4 +122,4 @@ Download the bundle (~46 GB, resumable, typically 15–30 min):
 ./scripts/fetch_resources.sh --dbnsfp /path/to/dbNSFP5.3.1a_grch38.gz
 ```
 
-All commands extract the bundle under the repo root and write ready-to-use map files (`GRCh38.{ref,tertiary,somatic}_map.v3p1p0.template.tsv`) with absolute paths. If a download is interrupted, re-run — it resumes from where it stopped.
+All commands build the resource tree under the repo root and write ready-to-use map files (`GRCh38.{ref,tertiary,somatic}_map.v3p1p0.template.tsv`) with absolute paths. If a download is interrupted, re-run; completed steps are skipped and partial files resume.

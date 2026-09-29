@@ -192,13 +192,13 @@ ls -la outputs/
 
 4. **Input Files**: Ensure all file paths in your input configuration JSON are accessible
 
-5. **Reference Data**: Download the frozen reference bundle (~46 GB) from Zenodo (resumable,
-   checksum-verified, typically 15–30 min):
+5. **Reference Data**: Download the reference resources (~46 GB) from their original hosts
+   (resumable, parallel):
    ```bash
    ./scripts/setup.sh                          # or: ./scripts/fetch_resources.sh [--dbnsfp FILE]
    ```
-   Versions are pinned in `resources/manifest.tsv`. **dbNSFP is license-gated and not in the
-   bundle.** Obtain `dbNSFP5.3.1a_grch38.gz` + `dbNSFP5.3.1a_grch38.gz.tbi` from
+   Versions are pinned in `resources/manifest.tsv`. **dbNSFP is license-gated and not
+   downloaded by the script.** Obtain `dbNSFP5.3.1a_grch38.gz` + `dbNSFP5.3.1a_grch38.gz.tbi` from
    [https://www.dbnsfp.org/download](https://www.dbnsfp.org/download) (look for the GRCh38
    BGZF files under _"dbNSFP variants in BGZF format for VEP and SnpEff"_), then pass
    `--dbnsfp`:
@@ -208,9 +208,9 @@ ls -la outputs/
    Without it, `dbnsfp_file` entries in the somatic map are left blank and the workflow
    *skips* the dbNSFP-dependent annotation steps (including BCOR loss-of-function
    reporting) rather than failing — `setup.sh`/`fetch_resources.sh` prints a loud warning
-   when this happens. If the bundle is already extracted, re-running `fetch_resources.sh`
+   when this happens. If the resource tree already exists, re-running `fetch_resources.sh`
    with just `--dbnsfp` patches the somatic map in place without re-downloading anything.
-   Maintainers rebuild the bundle for a new version with `./scripts/build_resource_bundle.sh`.
+   To change a resource version, edit `resources/manifest.tsv` and re-run.
 
 6. **Containers**: No separate container-prep step is needed — `launch.sh` Phase 1
    prepulls all container images (and builds the locally-built `knock-knock` image, which
