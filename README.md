@@ -58,7 +58,7 @@ On some backends, you may be able to make use of a GPU to accelerate the DeepVar
 
 ## Reference datasets and associated workflow files
 
-Reference datasets are distributed as a single frozen bundle fetched by `./scripts/setup.sh`; see
+Reference datasets are downloaded from their original hosts by `./scripts/setup.sh`; see
 [Workflow inputs](#workflow-inputs) below.
 
 ## Setting up and executing the workflow
@@ -201,22 +201,19 @@ At a high level, we have two types of input files:
 
 See [example_expected_edit.json](example_inputs/example_expected_edit.json) for the expected edit file format, or use the provided `genbank_to_crispr_json.py` helper script to generate edit descriptions from GenBank files.
 
-The resource bundle containing the GRCh38 reference and the other files used by this workflow is a
-single frozen archive on Zenodo:
-
-[<img src="https://zenodo.org/badge/DOI/10.5281/zenodo.20856447.svg" alt="10.5281/zenodo.20856447">](https://zenodo.org/records/20856447)
-
-Run `./scripts/setup.sh` to fetch it. The download is resumable and checksum-verified, and on
-completion it writes ready-to-use map files at the repository root —
+The GRCh38 reference and the other resource files used by this workflow are not distributed
+with this repository. Run `./scripts/setup.sh` to download them directly from their original
+hosts.  On completion the script writes map files at the repository root:
 `GRCh38.ref_map.v3p1p0.template.tsv`, `GRCh38.tertiary_map.v3p1p0.template.tsv`, and
 `GRCh38.somatic_map.v3p1p0.template.tsv`.
 
-One exception: dbNSFP is license-gated and cannot be redistributed in the bundle. Supply it
-with `scripts/fetch_resources.sh --dbnsfp`, which patches the somatic map in place
-without re-downloading anything else. Until then the workflow skips
-the annotation steps that depend on them.
+dbNSFP is license-gated and is not downloaded by the script. Supply your licensed copy with
+`scripts/fetch_resources.sh --dbnsfp`, which patches the somatic map in place without
+re-downloading anything else. Until then the workflow skips the annotation steps that depend
+on it.
 
-Resource versions, URLs, and checksums are pinned in [resources/manifest.tsv](resources/manifest.tsv).
+Resource versions and source URLs are pinned in [resources/manifest.tsv](resources/manifest.tsv).
+Each resource is subject to its own license and terms of use; see [NOTICE.md](NOTICE.md).
 
 # Tool versions and Docker images
 

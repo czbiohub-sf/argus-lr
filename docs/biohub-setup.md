@@ -57,7 +57,7 @@ Before running setup, obtain dbNSFP (or decide to skip it for now):
 
 #### 4a. Obtain dbNSFP (license-gated)
 
-dbNSFP is required for somatic variant annotation but is not in the bundle due to licensing.
+dbNSFP is required for somatic variant annotation but is license-gated and not downloaded by the setup script.
 Request a licensed copy from [https://www.dbnsfp.org/download](https://www.dbnsfp.org/download).
 You need the **GRCh38 BGZF files** listed under _"dbNSFP variants in BGZF format for VEP and
 SnpEff annotation programs (sorted by GRCh38 and GRCh37 coordinates)"_:
@@ -71,12 +71,12 @@ Have the path to `dbNSFP5.3.1a_grch38.gz` ready before running setup — passing
 If you cannot obtain dbNSFP yet, setup will complete with the `dbnsfp_file`/`dbnsfp_file_index`
 entries in the somatic map left blank, and the workflow will **skip** the dbNSFP-dependent
 annotation steps (including BCOR loss-of-function reporting) rather than fail. Once you get
-access, add it without re-downloading the rest of the bundle:
+access, add it without re-downloading anything else:
 `./scripts/fetch_resources.sh --dbnsfp /path/to/dbNSFP5.3.1a_grch38.gz`.
 
 #### 4b. Run setup
 
-Downloads ~46 GB from Zenodo (resumable; typically 15–30 min) and writes map files with
+Downloads ~46 GB from the original hosts in `resources/manifest.tsv` (resumable) and writes map files with
 absolute paths:
 
 ```bash
