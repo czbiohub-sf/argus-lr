@@ -1036,6 +1036,6 @@ workflow humanwgs_family {
 
     # workflow metadata
     String workflow_name    = "humanwgs_family"
-    String workflow_version = "v3.2.0" + if defined(debug_version) then "~{"-" + debug_version}" else ""
+    String workflow_version = "1.0.0" + if defined(debug_version) then "~{"-" + debug_version}" else ""
   }
 }
