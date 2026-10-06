@@ -25,6 +25,8 @@ set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 MANIFEST="${REPO_ROOT}/resources/manifest.tsv"
+source "${REPO_ROOT}/scripts/lib_version.sh"
+check_manifest_schema
 DEST="${REPO_ROOT}"
 DBNSFP=""
 JOBS=4

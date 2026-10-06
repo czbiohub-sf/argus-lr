@@ -204,6 +204,8 @@ echo "=== HiFi Human WGS Family Workflow Launcher ==="
 echo "Input config: $INPUT_CONFIG_JSON"
 echo "Work directory: $WORK_DIR"
 echo "Repository root: $REPO_ROOT"
+source "$SCRIPT_DIR/lib_version.sh"
+check_manifest_schema || exit 1
 echo "MiniWDL config: $MINIWDL_CFG_PATH"
 echo "Apptainer cache: $ACTUAL_CACHE_DIR"
 echo "Apptainer temp: $ACTUAL_TMP_DIR"
@@ -342,6 +344,8 @@ sed -i.bak \
 
 # Remove backup file
 rm -f miniwdl.cfg.bak
+
+write_versions_tsv "$WORK_DIR/versions.tsv"
 
 echo "Phase 1 setup complete."
 echo ""

@@ -123,8 +123,32 @@ cluster**.
   (separate dev cadence; `generate_reports.py` + its own `hifi-wgs-qc-report.def`). Built
   locally by `launch.sh` Phase 1 into a `report-generator` image, invoked in Phase 4.
 - `my_inputs/` — real example input configs and expected-edit JSONs (use as references).
+- `VERSION`, `CHANGELOG.md`, `scripts/bump_version.sh`, `scripts/lib_version.sh` — versioning (see "Versioning").
 - `scripts/archive.sh` — copy a finished run's outputs to long-term archive storage.
 - `docs/biohub-setup.md` — example HPC (SLURM) setup guide.
+
+## Versioning
+
+- **Pipeline version** lives in `VERSION` (`MAJOR.MINOR.PATCH`) and is independent of PacBio's
+  numbering. Git tags are `wdl-vX.Y.Z`; a future Nextflow port will use `nf-vX.Y.Z`.
+  `workflow_version` in `workflows/family.wdl` must match `VERSION`.
+  - MAJOR: breaks existing input configs, outputs, or the expected-edit schema.
+  - MINOR: new analyses or outputs. PATCH: fixes, container or report pin bumps.
+- **Releases:** add entries under `## Unreleased` in `CHANGELOG.md` as part of each PR, then run
+  `scripts/bump_version.sh {major|minor|patch}` on `main`. It edits `VERSION`, `family.wdl`, and
+  the changelog, commits, and creates the tag. It does not push. Don't edit `VERSION` by hand.
+- **Resources** are versioned separately in `resources/manifest.tsv`:
+  - `manifest_version` (CalVer) names the resource set.
+  - `manifest_schema` (integer) is bumped only when the pipeline must change to consume the
+    resources (format/column change, new required resource, renamed map key). Update
+    `REQUIRED_MANIFEST_SCHEMA` in `scripts/lib_version.sh` in the same change.
+    `launch.sh` and `fetch_resources.sh` abort on a mismatch.
+- **Report** (`scripts/hifi-wgs-editing-qc-report`) has its own tags. The submodule pointer must
+  be on a tag at release time; `bump_version.sh` refuses otherwise.
+- **Per-run record:** `launch.sh` writes `<work_dir>/versions.tsv` (pipeline, manifest, report,
+  knock-knock, wdl-common versions).
+- Releases before 1.0.0 were tagged retroactively and are 0.x. PacBio upstream base versions
+  are recorded in `CHANGELOG.md` only.
 
 ## Keeping the pipeline up to date
 

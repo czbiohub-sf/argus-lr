@@ -7,6 +7,14 @@
 # Columns: key<TAB>value
 # Keys ending in _sha256 are verified after download when present.
 #
+# --- manifest version ---------------------------------------------------------
+# manifest_schema: integer, bumped only when the pipeline must change to consume the
+# resources (file format or column layout change, new required resource, renamed map key).
+# scripts/lib_version.sh holds the value the pipeline requires.
+# manifest_version: CalVer of the resource set as a whole.
+manifest_schema	1
+manifest_version	2026.10
+#
 # --- resource tree ------------------------------------------------------------
 resource_tree_version	v3.1.0
 #
