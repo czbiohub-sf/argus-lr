@@ -7,6 +7,8 @@ Releases before 1.0.0 were tagged retroactively from merges to `main`.
 
 ## Unreleased
 
+## wdl-v1.0.1 - 2026-11-12
+
 - Report submodule updated to v0.4.3: gene info links use HGNC instead of Ensembl, corrected omitted long variant lengths, misc. dependency security updates.
 
 ## wdl-v1.0.0 - 2026-10-06
