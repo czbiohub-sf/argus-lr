@@ -529,7 +529,7 @@ task prioritize_sv_intogen {
     String CCG_tsv_name = "~{sub(basename(annotSV_tsv), "\\.tsv$", "")}_CCG.tsv"
     String CCG_ranked_tsv_name = "~{sub(basename(annotSV_tsv), "\\.tsv$", "")}_CCG.ranked.tsv"
     String ranked_tsv_name = "~{sub(basename(annotSV_tsv), "\\.tsv$", "")}.ranked.tsv"
-    String ranked_concerning_tsv_name = "~{sub(basename(annotSV_tsv), "\\.tsv$", "")}.ranked_concerning.tsv"
+    String acmg_class_4_5_tsv_name = "~{sub(basename(annotSV_tsv), "\\.tsv$", "")}.ranked_acmg_class_4_5.tsv"
 
     command <<<
     set -euxo pipefail
@@ -573,12 +573,12 @@ task prioritize_sv_intogen {
     acmg_col='$121'
     (head -1 ~{ranked_tsv_name} | awk -F '\t' -vOFS='\t' "${keep_columns}" &&
      tail -n +2 ~{ranked_tsv_name} | awk -F '\t' -vOFS='\t' "${acmg_col} != \"NA\" && ${acmg_col} > 3 ${keep_columns}"
-    ) > ~{ranked_concerning_tsv_name}
+    ) > ~{acmg_class_4_5_tsv_name}
     >>>
 
     output {
         File annotSV_ranked_tsv = "~{ranked_tsv_name}"
-        File annotSV_concerning_tsv = "~{ranked_concerning_tsv_name}"
+        File annotSV_acmg_class_4_5_tsv = "~{acmg_class_4_5_tsv_name}"
         File annotSV_ccg_tsv = "~{CCG_tsv_name}"
         File annotSV_ccg_ranked_tsv = "~{CCG_ranked_tsv_name}"
     }
@@ -605,7 +605,7 @@ task prioritize_small_variants {
     String fname = sub(basename(vep_annotated_vcf), "\\.vcf.gz", "") + ".tsv"
     String fname2 = sub(basename(vep_annotated_vcf), "\\.vcf.gz", "") + "_intogenCCG.tsv"
     String fname_ranked = sub(basename(vep_annotated_vcf), "\\.vcf.gz", "") + "_ranked.tsv"
-    String fname_filtered = sub(basename(vep_annotated_vcf), "\\.vcf.gz", "") + "_filtered.tsv"
+    String fname_high_impact_rare = sub(basename(vep_annotated_vcf), "\\.vcf.gz", "") + "_high_impact_rare.tsv"
 
     command <<<
     set -euxo pipefail
@@ -662,13 +662,13 @@ task prioritize_small_variants {
     awk -F $'\t' -v OFS=$'\t' -v impact="$impactcol" -v maxaf="$maxafcol" '
       NR==1 { print; next }
       ($impact=="HIGH" || $impact=="MODERATE") && ($maxaf == "" || $maxaf < 0.001)
-    ' "~{fname_ranked}" > "~{fname_filtered}"
+    ' "~{fname_ranked}" > "~{fname_high_impact_rare}"
     >>>
 
     output {
         File vep_annotated_tsv = fname
         File vep_annotated_ranked_tsv = fname_ranked
-        File vep_annotated_filtered_tsv = fname_filtered
+        File vep_annotated_high_impact_rare_tsv = fname_high_impact_rare
         #File vep_annotated_tsv_intogenCCG = fname2
     }
 

@@ -265,8 +265,8 @@ task filter_parent_variants {
   Int threads = 4
   Int mem_gb = 8
   Int disk_size = ceil(size(sample_vcf, "GB") * 2 + size(truvari_consistency_tsv, "GB") + size(family_merged_vcf, "GB") + 20)
-  String filtered_consistency_tsv = sub(basename(truvari_consistency_tsv), "\\.tsv$", "") + ".parent_filtered.tsv"
-  String filtered_vcf_file = sub(basename(sample_vcf), "\\.vcf.gz$", "") + ".parent_filtered.vcf.gz"
+  String filtered_consistency_tsv = sub(basename(truvari_consistency_tsv), "\\.tsv$", "") + ".parent_subtracted.tsv"
+  String filtered_vcf_file = sub(basename(sample_vcf), "\\.vcf.gz$", "") + ".parent_subtracted.vcf.gz"
   String filtered_vcf_index_file = "~{filtered_vcf_file}.tbi"
 
   command <<<
