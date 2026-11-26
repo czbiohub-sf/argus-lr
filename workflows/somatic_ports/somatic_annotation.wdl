@@ -319,6 +319,41 @@ task vep_annotate {
         if [ -f "~{clinvar_vcf}" ]; then
             extra_args="${extra_args} --custom ~{clinvar_vcf},ClinVar,vcf,exact,0,CLNSIG,CLNREVSTAT,CLNDN"
         fi
+      # --flag_pick_allele marks one consequence per allele with PICK=1,
+      # which --pick by itself doesn't set
+        cat > keep_pick.awk <<'AWKEOF'
+# Keep only CSQ entries with PICK==1; if a record has none, keep all entries.
+BEGIN { FS = OFS = "\t"; pi = 0 }
+/^##INFO=<ID=CSQ,/ {
+    s = $0; sub(/.*Format: /, "", s); sub(/".*/, "", s)
+    n = split(s, f, "|")
+    for (i = 1; i <= n; i++) if (f[i] == "PICK") pi = i
+    if (pi == 0) { print "keep_pick.awk: PICK not in CSQ format" > "/dev/stderr"; exit 2 }
+    print; next
+}
+/^#/ { print; next }
+{
+    m = split($8, kv, ";")
+    for (j = 1; j <= m; j++) {
+        if (substr(kv[j], 1, 4) != "CSQ=") continue
+        ne = split(substr(kv[j], 5), ent, ",")
+        out = ""; kept = 0
+        for (e = 1; e <= ne; e++) {
+            split(ent[e], p, "|")
+            if (p[pi] == "1") { out = out (kept ? "," : "") ent[e]; kept++ }
+        }
+        if (kept > 0) kv[j] = "CSQ=" out
+        else nopick++
+        break
+    }
+    info = kv[1]
+    for (j = 2; j <= m; j++) info = info ";" kv[j]
+    $8 = info
+    print
+}
+END { print "records with no PICK=1 entry (kept unchanged): " nopick + 0 > "/dev/stderr" }
+AWKEOF
+
         vep \
             --cache \
             --offline \
@@ -333,14 +368,17 @@ task vep_annotate {
             --refseq \
             --check_existing \
             --vcf \
-            --pick \
+            --flag_pick_allele \
             --flag_pick_allele_gene \
+            --exclude_predicted \
             --everything \
             --plugin SpliceRegion \
-            --compress_output bgzip \
+            --no_stats \
             ${extra_args} \
             -i ~{input_vcf} \
-            -o ~{vep_annotated_vcf}
+            -o STDOUT \
+        | awk -f keep_pick.awk \
+        | bgzip -c > ~{vep_annotated_vcf}
 
         rm -rf vep_data/
 
