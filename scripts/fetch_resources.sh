@@ -181,6 +181,19 @@ for t in ref tertiary; do
 		cp "${HWR}/$f" "$f"
 	fi
 done
+# Tertiary annotation does not filter variants. The slivar threshold keys are set to
+# values that exclude nothing so the map matches the pipeline's behavior.
+python3 - "GRCh38.tertiary_map.${VERp}.template.tsv" <<'PYEOF2'
+import sys
+noop = {"slivar_max_af": "1.00", "slivar_max_nhomalt": "1000000000",
+        "slivar_max_ac": "1000000000", "slivar_min_gq": "0"}
+f = sys.argv[1]
+out = []
+for line in open(f):
+    k = line.split("\t", 1)[0]
+    out.append(f"{k}\t{noop[k]}\n" if k in noop else line)
+open(f, "w").writelines(out)
+PYEOF2
 if [[ ! -f "$SOM_T" ]]; then
 	git -C "${REPO_ROOT}" show "HEAD:${SOM_T}" > "$SOM_T" 2>/dev/null \
 		|| { echo "missing $SOM_T (not found in git HEAD of ${REPO_ROOT})" >&2; exit 1; }

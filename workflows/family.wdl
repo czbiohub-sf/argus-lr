@@ -448,16 +448,13 @@ workflow humanwgs_family {
 
   #############################################################
   # 5)                  Tertiary Analysis                     #
-  #    Quality filtering: PASS, GQ>=20, DP>=6, pop-AF<=0.03   #
+  #    Annotation only: gnomAD/CoLoRSdb frequencies and        #
+  #    consequences are added; no variants are removed.        #
   #############################################################
 
   if (defined(tertiary_map_file)) {
     call TertiaryAnalysis.tertiary_analysis {
       input:
-      sample_metadata            = sample_metadata,
-      phenotypes                 = phenotypes,
-      is_trio_kid                = is_trio_kid,
-      is_duo_kid                 = is_duo_kid,
       small_variant_vcf          = select_first([merge_small_variant_vcfs.merged_vcf, downstream.phased_small_variant_vcf[0]]),
       small_variant_vcf_index    = select_first([merge_small_variant_vcfs.merged_vcf_index, downstream.phased_small_variant_vcf_index[0]]),
       sv_vcf                     = select_first([merge_sv_vcfs.merged_vcf, downstream.phased_sv_vcf[0]]),
@@ -466,39 +463,22 @@ workflow humanwgs_family {
       tertiary_map_file          = select_first([tertiary_map_file]),
       default_runtime_attributes = default_runtime_attributes
     }
-
-    # Count per-sample variants after quality filtering (tertiary)
-    scatter (sample_index in range(length(family.samples))) {
-      call Bcftools_aux.count_vcf_variants as count_tertiary_snv {
-        input:
-          vcf = select_first([tertiary_analysis.small_variant_filtered_vcf]),
-          sample_id = sample_id[sample_index],
-          runtime_attributes = default_runtime_attributes
-      }
-      call Bcftools_aux.count_vcf_variants as count_tertiary_sv {
-        input:
-          vcf = select_first([tertiary_analysis.sv_filtered_vcf]),
-          sample_id = sample_id[sample_index],
-          runtime_attributes = default_runtime_attributes
-      }
-    }
   }
 
   #############################################################
-  # 6) Annotation & parent filtering                          #
-  #    Consumes tertiary-filtered VCFs (quality-filtered).     #
-  #    NOTE: truvari parent-filtering may partially overlap    #
-  #    with slivar's segregation filters in tertiary, but both #
-  #    are kept intentionally for their distinct outputs.       #
+  # 6) Annotation, parent subtraction, quality filtering,     #
+  #    prioritization. Order of record-removing steps:        #
+  #    parent subtraction, then high-quality filter, then     #
+  #    impact/frequency (small variants) or ACMG class (SVs). #
   #############################################################
 
   if (defined(tertiary_map_file) && defined(somatic_map_file)) {
     Map [String, String] somatic_map = read_map(somatic_map_file)
 
-    # Normalize tertiary-filtered variants (quality-filtered input)
+    # Split multiallelic records of the annotated tertiary VCFs
     call Bcftools_norm.bcftools_norm_split_multiallelic as normalize_small_variants {
       input:
-      input_vcf           = select_first([tertiary_analysis.small_variant_filtered_vcf]),
+      input_vcf           = select_first([tertiary_analysis.annotated_small_variant_vcf]),
       ref_fasta           = ref_map["fasta"],
       ref_fasta_index     = ref_map["fasta_index"],
       out_prefix          = "~{family.family_id}.small_variants.normalized",
@@ -507,8 +487,8 @@ workflow humanwgs_family {
 
     call Bcftools_norm.bcftools_norm_split_multiallelic as normalize_sv {
       input:
-      input_vcf           = select_first([tertiary_analysis.sv_filtered_vcf]),
-      input_vcf_index     = select_first([tertiary_analysis.sv_filtered_vcf_index]),
+      input_vcf           = select_first([tertiary_analysis.annotated_sv_vcf]),
+      input_vcf_index     = select_first([tertiary_analysis.annotated_sv_vcf_index]),
       ref_fasta           = ref_map["fasta"],
       ref_fasta_index     = ref_map["fasta_index"],
       out_prefix          = "~{family.family_id}.sv.normalized",
@@ -965,16 +945,11 @@ workflow humanwgs_family {
     Array[File]? small_variant_annotated_ranked_tsv           = prioritizeSomatic.vep_annotated_ranked_tsv
     Array[File]? small_variant_annotated_filtered_tsv         = prioritizeSomatic.vep_annotated_filtered_tsv
 
-    # tertiary analysis outputs
-    File? tertiary_small_variant_filtered_vcf           = tertiary_analysis.small_variant_filtered_vcf
-    File? tertiary_small_variant_filtered_vcf_index     = tertiary_analysis.small_variant_filtered_vcf_index
-    File? tertiary_small_variant_filtered_tsv           = tertiary_analysis.small_variant_filtered_tsv
-    File? tertiary_small_variant_compound_het_vcf       = tertiary_analysis.small_variant_compound_het_vcf
-    File? tertiary_small_variant_compound_het_vcf_index = tertiary_analysis.small_variant_compound_het_vcf_index
-    File? tertiary_small_variant_compound_het_tsv       = tertiary_analysis.small_variant_compound_het_tsv
-    File? tertiary_sv_filtered_vcf                      = tertiary_analysis.sv_filtered_vcf
-    File? tertiary_sv_filtered_vcf_index                = tertiary_analysis.sv_filtered_vcf_index
-    File? tertiary_sv_filtered_tsv                      = tertiary_analysis.sv_filtered_tsv
+    # tertiary annotation outputs (all records retained)
+    File? annotated_small_variant_vcf           = tertiary_analysis.annotated_small_variant_vcf
+    File? annotated_small_variant_vcf_index     = tertiary_analysis.annotated_small_variant_vcf_index
+    File? annotated_sv_vcf                      = tertiary_analysis.annotated_sv_vcf
+    File? annotated_sv_vcf_index                = tertiary_analysis.annotated_sv_vcf_index
 
     # CRISPR edit QC outputs (read-based)
     Array[File?] edit_qc_filtered_reads_fasta   = crispr_edit_qc.filtered_reads_fasta
