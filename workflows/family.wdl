@@ -620,7 +620,7 @@ workflow humanwgs_family {
         runtime_attributes      = default_runtime_attributes
       }
 
-      # Quality filtering: GQ > 20 and FILTER=PASS, applied per-sample after parent filtering
+      # High-quality filter, per sample after parent subtraction: FILTER=PASS, GQ >= 20, VAF >= 0.12 (PAV SVs: COV_PROP > 0.1)
       call Bcftools_aux.bcftools_qual_filter as qual_filter_small_variants {
         input:
           vcf                = parent_filter_small_variants.filtered_vcf,
