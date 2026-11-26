@@ -7,6 +7,13 @@ Releases before 1.0.0 were tagged retroactively from merges to `main`.
 
 ## Unreleased
 
+- BREAKING: tertiary annotation (slivar gnotate, svpack match) no longer removes variants. Population allele frequency, `nhomalt`, pedigree segregation, SV size and SV population-match filters are gone; compound-heterozygous outputs and `slivar tsv` spreadsheets are removed. `slivar_*` keys in the tertiary map are unused and set to values that exclude nothing.
+- BREAKING: output keys and stat names renamed to match the order of record-removing steps (annotated, parent subtracted, high quality, prioritized). See `docs/report-handoff.md` for the full list.
+- High-quality filter VAF threshold is now >= 0.12 (was > 0.1).
+- Per-sample stage counts all use non-reference genotype counts on per-sample VCFs.
+- VEP output keeps the picked consequence with `PICK=1` populated (`--flag_pick_allele`, awk filter in the pipe).
+- Sawfish updated to 2.3.1 through `workflows/edit-qc/sawfish.wdl`; empty inferred sex falls back to XX with a message.
+
 ## wdl-v1.0.1 - 2026-11-12
 
 - Report submodule updated to v0.4.3: gene info links use HGNC instead of Ensembl, corrected omitted long variant lengths, misc. dependency security updates.
