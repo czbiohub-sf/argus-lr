@@ -7,8 +7,11 @@ grep '@sha' -h -r workflows/ \
 | tr --squeeze-repeats ' ' \
 | cut --fields=3 --delimiter=' ' \
 | sed 's!~{runtime_attributes.container_registry}!quay.io/pacbio!;s/"//g;' \
+| grep -v 'sawfish@sha256:18ba096219fea38d6b32f5706fb794a05cc5d1d6cc16e2a09e3a13d62d8181d4' \
 | sort --unique \
 > ./image_manifest.txt
+# The grep -v drops the sawfish 2.2.1 digest still present in the unused wdl-common
+# task; workflows/edit-qc/sawfish.wdl pins the sawfish version actually run.
 
 # Also capture tag-pinned images (docker: "repo:tag" with no @sha256 digest). These are
 # otherwise missed by the @sha grep above, so they never get prepulled and pull live at
