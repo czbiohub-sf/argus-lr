@@ -230,7 +230,7 @@ task slivar_annotate_small_variant {
 
 task svpack_annotate_sv {
   meta {
-    description: "Add gnomAD-SV and CoLoRSdb frequency fields (gnomad_sv_af, gnomad_sv_nhomalt, colors_sv_af, colors_sv_nhomalt) and consequences (BCSQ) with svpack. No records are removed."
+    description: "Add gnomAD-SV and CoLoRSdb frequency fields (gnomad_sv_af, gnomad_sv_nhomalt, colors_sv_af, colors_sv_nhomalt) and consequences (BCSQ) with svpack. Multiallelic records are split first; no records are removed."
   }
 
   parameter_meta {
@@ -290,11 +290,15 @@ task svpack_annotate_sv {
 
     pop_vcfs=(~{sep=" " population_vcfs})
 
+    # The population AF/nhomalt fields are Number=A, so svpack match fails on records
+    # with 2+ ALT alleles (pysam: "values expected to be N-tuple, given len=1").
+    # Split them first.
     # BND records have no SVLEN and are not in either population VCF, so they never match.
-    svpack \
+    bcftools norm --multiallelics -any --output-type v ~{sv_vcf} \
+    | svpack \
       match \
       -i AF -i N_HOMALT \
-      ~{sv_vcf} \
+      - \
       "${pop_vcfs[0]}" \
     | bcftools annotate --rename-annots rename_gnomad.txt \
     | svpack \
