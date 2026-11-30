@@ -599,6 +599,9 @@ task prioritize_small_variants {
         Int threads = 2
         String sample
         String pname="sample"
+        # Variants with MAX_AF (VEP), gnomad_af or colors_af (slivar gnotate) at or above this value
+        # are excluded from the high-impact/rare TSV. Sites absent from a database have no value or -1.
+        Float max_af = 0.001
     }
 
     Float file_size = ceil(size(vep_annotated_vcf, "GB") + 10)
@@ -612,9 +615,9 @@ task prioritize_small_variants {
 
     csvtk version
 
-    echo -e "CHROM\tPOS\tREF\tALT\tFORMAT\t~{pname}\t$(bcftools +split-vep ~{vep_annotated_vcf} -l | cut -f2 | tr '\n' '\t' | sed 's/\t$//g')\tSpliceAI_DS_AG\tSpliceAI_DS_AL\tSpliceAI_DS_DG\tSpliceAI_DS_DL\tSpliceAI_SYMBOL" > ~{fname}
+    echo -e "CHROM\tPOS\tREF\tALT\tFORMAT\t~{pname}\t$(bcftools +split-vep ~{vep_annotated_vcf} -l | cut -f2 | tr '\n' '\t' | sed 's/\t$//g')\tSpliceAI_DS_AG\tSpliceAI_DS_AL\tSpliceAI_DS_DG\tSpliceAI_DS_DL\tSpliceAI_SYMBOL\tgnomad_af\tgnomad_nhomalt\tgnomad_ac\tcolors_af\tcolors_nhomalt\tcolors_ac" > ~{fname}
     bcftools view -s ~{sample} -e 'GT=".|." || GT="./." || GT="." || GT="ref"' ~{vep_annotated_vcf} \
-      | bcftools +split-vep -A tab -f '%CHROM\t%POS\t%REF\t%ALT\t%FORMAT\t%CSQ\t%INFO/SpliceAI_DS_AG\t%INFO/SpliceAI_DS_AL\t%INFO/SpliceAI_DS_DG\t%INFO/SpliceAI_DS_DL\t%INFO/SpliceAI_SYMBOL\n' >> ~{fname}
+      | bcftools +split-vep -A tab -f '%CHROM\t%POS\t%REF\t%ALT\t%FORMAT\t%CSQ\t%INFO/SpliceAI_DS_AG\t%INFO/SpliceAI_DS_AL\t%INFO/SpliceAI_DS_DG\t%INFO/SpliceAI_DS_DL\t%INFO/SpliceAI_SYMBOL\t%INFO/gnomad_af\t%INFO/gnomad_nhomalt\t%INFO/gnomad_ac\t%INFO/colors_af\t%INFO/colors_nhomalt\t%INFO/colors_ac\n' >> ~{fname}
 
     #RANKING AND FILTERING
     [[ -f "~{fname}" ]] || { echo "ERROR: ${fname} not found" >&2; exit 1; }
@@ -650,18 +653,24 @@ task prioritize_small_variants {
           }
         ' \
       >> "~{fname_ranked}"
-    # 5) find MAX_AF column index (1‐based)
+    # 5) find the allele frequency columns (1-based)
     IFS=$'\t' read -r -a hdr2 < <(head -n1 "~{fname_ranked}")
-    maxafcol=0
+    maxafcol=0; gnomadcol=0; colorscol=0
     for i in "${!hdr2[@]}"; do
-      [[ "${hdr2[i]}" == "MAX_AF" ]] && { maxafcol=$((i+1)); break; }
+      [[ "${hdr2[i]}" == "MAX_AF" ]] && maxafcol=$((i+1))
+      [[ "${hdr2[i]}" == "gnomad_af" ]] && gnomadcol=$((i+1))
+      [[ "${hdr2[i]}" == "colors_af" ]] && colorscol=$((i+1))
     done
-    [[ $maxafcol -gt 0 ]] || { echo "ERROR: MAX_AF column not found" >&2; exit 1; }
+    [[ $maxafcol -gt 0 && $gnomadcol -gt 0 && $colorscol -gt 0 ]] || { echo "ERROR: MAX_AF, gnomad_af or colors_af column not found" >&2; exit 1; }
 
-    # 6) filter HIGH or MODERATE impact and MAX_AF < 0.001 (Cite: 10.1038/s41525-021-00227-3)
-    awk -F $'\t' -v OFS=$'\t' -v impact="$impactcol" -v maxaf="$maxafcol" '
+    # 6) keep HIGH or MODERATE impact with every allele frequency below max_af
+    #    (MAX_AF cite: 10.1038/s41525-021-00227-3). An empty, "." or negative value
+    #    (-1 = site absent from the gnotate database) counts as absent and passes.
+    awk -F $'\t' -v OFS=$'\t' -v impact="$impactcol" -v maxaf="$maxafcol" \
+        -v gnomad="$gnomadcol" -v colors="$colorscol" -v cutoff="~{max_af}" '
+      function rare(v) { return (v == "" || v == "." || v + 0 < 0 || v + 0 < cutoff) }
       NR==1 { print; next }
-      ($impact=="HIGH" || $impact=="MODERATE") && ($maxaf == "" || $maxaf < 0.001)
+      ($impact=="HIGH" || $impact=="MODERATE") && rare($maxaf) && rare($gnomad) && rare($colors)
     ' "~{fname_ranked}" > "~{fname_high_impact_rare}"
     >>>
 

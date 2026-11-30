@@ -324,9 +324,9 @@ Record-removing steps run in this order, per sample: parent subtraction (variant
 
 | Type | Name | Description | Notes |
 | ---- | ---- | ----------- | ----- |
-| Array\[File\]? | parent_subtracted_small_variant_vcf, parent_subtracted_sv_vcf | Variants not present in the parental line | Index files have the `_index` suffix |
+| Array\[File\]? | parent_subtracted_small_variant_vcf, parent_subtracted_sv_vcf | Variants not present in the parental line | Index files have the `_index` suffix. `INFO/parent_status` gives the parent evidence (`ref`, `ref_partial`, `alt`, `gvcf_alt`, `gvcf_weak`, `no_data`, `near_parent_call`, `low_cov`, `pav_absent`, `no_call`); records are not removed on it |
 | Array\[File\]? | high_quality_small_variant_vcf, high_quality_sv_vcf | Parent-subtracted variants with FILTER=PASS, GQ >= 20, and VAF >= 0.12 when AD is present | PAV assembly SVs instead require COV_PROP > 0.1 for all haplotypes |
-| Array\[File\]? | small_variant_high_impact_rare_tsv | High-quality small variants with VEP IMPACT HIGH or MODERATE and MAX_AF < 0.001 or absent |  |
+| Array\[File\]? | small_variant_high_impact_rare_tsv | High-quality small variants with VEP IMPACT HIGH or MODERATE and MAX_AF, gnomad_af and colors_af each < 0.001 or absent |  |
 | Array\[File\]? | sv_acmg_class_4_5_tsv | High-quality SVs with AnnotSV ACMG class > 3 |  |
 | Array\[String\]? | stat_small_variant_annotated_count, stat_sv_annotated_count | Per-sample records after annotation and multiallelic split | Counts in this table are records where the sample has a non-reference, non-missing genotype |
 | Array\[String\]? | stat_small_variant_parent_subtracted_count, stat_sv_parent_subtracted_count | Per-sample records after parent subtraction |  |
