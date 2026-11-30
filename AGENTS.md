@@ -107,8 +107,8 @@ cluster**.
 - `workflows/family.wdl` — entrypoint. Edit-QC sub-workflows under `workflows/edit-qc/`.
 - `workflows/edit-qc/crispr_edit.schema.json` — **authoritative** schema for expected-edit JSON.
 - `GRCh38.{ref,tertiary,somatic}_map.v3p1p0.template.tsv` — reference/resource map templates.
-  - Note: tertiary annotation (slivar gnotate, svpack match) does not filter variants. The
-    `slivar_*` threshold keys in `GRCh38.tertiary_map.v3p1p0.template.tsv` are not read by the
+  - Note: tertiary annotation (slivar gnotate, svpack match) does not filter small
+    variants; SV annotation removes only records under 50 bp. The `slivar_*` threshold keys in `GRCh38.tertiary_map.v3p1p0.template.tsv` are not read by the
     workflow and are set to values that exclude nothing; `scripts/fetch_resources.sh` rewrites
     them to those values. Record-removing steps are, in order: parent subtraction, high-quality
     filter, impact/frequency (small variants) or ACMG class (SVs) prioritization.

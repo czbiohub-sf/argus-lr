@@ -230,12 +230,15 @@ task slivar_annotate_small_variant {
 
 task svpack_annotate_sv {
   meta {
-    description: "Add gnomAD-SV and CoLoRSdb frequency fields (gnomad_sv_af, gnomad_sv_nhomalt, colors_sv_af, colors_sv_nhomalt) and consequences (BCSQ) with svpack. Multiallelic records are split first; no records are removed."
+    description: "Add gnomAD-SV and CoLoRSdb frequency fields (gnomad_sv_af, gnomad_sv_nhomalt, colors_sv_af, colors_sv_nhomalt) and consequences (BCSQ) with svpack. Multiallelic records are split into one record per ALT allele first. Records with |SVLEN| below min_svlen are removed; hetalt and homalt INFO tags list the samples carrying each SV."
   }
 
   parameter_meta {
     sv_vcf: {
       name: "Structural variant VCF"
+    }
+    min_svlen: {
+      name: "Minimum |SVLEN| to keep; records without a length (BND) are kept"
     }
     population_vcfs: {
       name: "SV population VCFs: gnomAD-SV sites first, CoLoRSdb second"
@@ -259,6 +262,7 @@ task svpack_annotate_sv {
 
   input {
     File sv_vcf
+    Int min_svlen = 50
 
     Array[File] population_vcfs
     Array[File] population_vcf_indices
@@ -296,6 +300,10 @@ task svpack_annotate_sv {
     # BND records have no SVLEN and are not in either population VCF, so they never match.
     bcftools norm --multiallelics -any --output-type v ~{sv_vcf} \
     | svpack \
+      filter \
+      --min-svlen ~{min_svlen} \
+      - \
+    | svpack \
       match \
       -i AF -i N_HOMALT \
       - \
@@ -311,6 +319,9 @@ task svpack_annotate_sv {
       consequence \
       - \
       <(zcat ~{gff} || cat ~{gff}) \
+    | svpack \
+      tagzygosity \
+      - \
     > ~{out_prefix}.annotated.vcf
 
     bgzip --version
