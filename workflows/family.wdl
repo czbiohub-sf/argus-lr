@@ -605,6 +605,8 @@ workflow humanwgs_family {
         parent_index            = parent_index,
         family_merged_vcf       = if parent_index != 999 then truvari_collapse_small_variants.truvari_merge_vcf else None,
         parent_sample_id        = if parent_index != 999 then resolved_parent_id[sample_index] else None,
+        parent_gvcf             = if parent_index != 999 then upstream.small_variant_gvcf[parent_index] else None,
+        parent_gvcf_index       = if parent_index != 999 then upstream.small_variant_gvcf_index[parent_index] else None,
         runtime_attributes      = default_runtime_attributes
       }
 
@@ -617,6 +619,7 @@ workflow humanwgs_family {
         parent_index            = parent_index,
         family_merged_vcf       = if parent_index != 999 then truvari_collapse_sv.truvari_merge_vcf else None,
         parent_sample_id        = if parent_index != 999 then resolved_parent_id[sample_index] else None,
+        parent_mosdepth_regions = if parent_index != 999 then upstream.mosdepth_region_bed[parent_index] else None,
         runtime_attributes      = default_runtime_attributes
       }
 

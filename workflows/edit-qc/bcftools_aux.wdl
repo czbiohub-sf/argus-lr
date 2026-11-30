@@ -103,8 +103,12 @@ task count_vcf_variants {
   command <<<
     set -euo pipefail
     if [ -n "~{default="" sample_id}" ]; then
-      # Count records where this sample has a non-ref, non-missing genotype
-      bcftools view -H -s "~{sample_id}" -i 'GT!="mis" && GT!="ref"' ~{vcf} | wc -l
+      # Count records where this sample has a non-ref, non-missing genotype.
+      # Subset to the sample first: bcftools view evaluates -i before -s, so a single
+      # command would test the genotypes of every sample in the file.
+      bcftools view --samples "~{sample_id}" --output-type u ~{vcf} \
+        | bcftools view -H -i 'GT="alt"' \
+        | wc -l
     else
       bcftools view -H ~{vcf} | wc -l
     fi
