@@ -7,8 +7,12 @@ Releases before 1.0.0 were tagged retroactively from merges to `main`.
 
 ## Unreleased
 
-- BREAKING: tertiary annotation (slivar gnotate, svpack match) no longer removes variants. Population allele frequency, `nhomalt`, pedigree segregation, SV size and SV population-match filters are gone; compound-heterozygous outputs and `slivar tsv` spreadsheets are removed. `slivar_*` keys in the tertiary map are unused and set to values that exclude nothing.
+- BREAKING: tertiary annotation (slivar gnotate, svpack match) no longer removes variants. Population allele frequency, `nhomalt`, pedigree segregation, and the SV population-match filter are gone (SVs under 50 bp are still removed); compound-heterozygous outputs and `slivar tsv` spreadsheets are removed. `slivar_*` keys in the tertiary map are unused and set to values that exclude nothing.
 - BREAKING: output keys and stat names renamed to match the order of record-removing steps (annotated, parent subtracted, high quality, prioritized). See `docs/report-handoff.md` for the full list.
+- High-impact/rare small variant TSV also requires `gnomad_af` and `colors_af` below 0.001 (or absent), and the small variant TSVs gain `gnomad_*` and `colors_*` columns.
+- Parent-subtracted VCFs gain `INFO/parent_status` (`ref`, `ref_partial`, `alt`, `gvcf_alt`, `gvcf_weak`, `no_data`, `near_parent_call`, `low_cov`, `pav_absent`, `no_call`). A joint-call no-call in the parent (`parent_GT=./.`) is checked against the parent DeepVariant gVCF for small variants. For SVs it is split into a similar parent call within 1 kb (`near_parent_call`), parent coverage under 10x (`low_cov`), PAV records with no matching parent PAV call (`pav_absent`), and other sawfish no-calls (`no_call`). No records are added or removed.
+- SV annotation again writes `hetalt`/`homalt` INFO tags (`svpack tagzygosity`, all samples); the report reads them for family recurrence.
+- Stage counts on the merged VCFs (`small_variant_annotated_count`, `sv_annotated_count`) now subset to the sample before testing genotypes.
 - High-quality filter VAF threshold is now >= 0.12 (was > 0.1).
 - Per-sample stage counts all use non-reference genotype counts on per-sample VCFs.
 - VEP output keeps the picked consequence with `PICK=1` populated (`--flag_pick_allele`, awk filter in the pipe).
