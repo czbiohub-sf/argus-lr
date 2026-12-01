@@ -230,15 +230,12 @@ task slivar_annotate_small_variant {
 
 task svpack_annotate_sv {
   meta {
-    description: "Add gnomAD-SV and CoLoRSdb frequency fields (gnomad_sv_af, gnomad_sv_nhomalt, colors_sv_af, colors_sv_nhomalt) and consequences (BCSQ) with svpack. Multiallelic records are split into one record per ALT allele first. Records with |SVLEN| below min_svlen are removed; hetalt and homalt INFO tags list the samples carrying each SV."
+    description: "Add gnomAD-SV and CoLoRSdb frequency fields (gnomad_sv_af, gnomad_sv_nhomalt, colors_sv_af, colors_sv_nhomalt) and consequences (BCSQ) with svpack. No records are removed."
   }
 
   parameter_meta {
     sv_vcf: {
       name: "Structural variant VCF"
-    }
-    min_svlen: {
-      name: "Minimum |SVLEN| to keep; records without a length (BND) are kept"
     }
     population_vcfs: {
       name: "SV population VCFs: gnomAD-SV sites first, CoLoRSdb second"
@@ -262,7 +259,6 @@ task svpack_annotate_sv {
 
   input {
     File sv_vcf
-    Int min_svlen = 50
 
     Array[File] population_vcfs
     Array[File] population_vcf_indices
@@ -288,27 +284,26 @@ task svpack_annotate_sv {
     # onto every input record (unmatched records are kept without the fields).
     # It never overwrites an INFO key already on the record, and gnomAD and CoLoRSdb
     # both use AF, so each source's fields are renamed right after its match.
-    # Population AC/AN are not copied: the input records already carry AC and AN.
     printf 'INFO/AF\tINFO/gnomad_sv_af\nINFO/N_HOMALT\tINFO/gnomad_sv_nhomalt\n' > rename_gnomad.txt
     printf 'INFO/AF\tINFO/colors_sv_af\nINFO/nhomalt\tINFO/colors_sv_nhomalt\n' > rename_colors.txt
 
+    # The population VCFs declare these fields Number=A. svpack match copies the
+    # best match's single value onto the record; pysam rejects a 1-value tuple
+    # for a Number=A field on a multi-ALT record. Declare as Number=.
+    printf '##INFO=<ID=AF,Number=.,Type=Float,Description="Allele frequency of matched population SV">\n##INFO=<ID=N_HOMALT,Number=.,Type=Integer,Description="Homozygous alternate count of matched population SV">\n' > hdr_gnomad.txt
+    printf '##INFO=<ID=AF,Number=.,Type=Float,Description="Allele frequency of matched population SV">\n##INFO=<ID=nhomalt,Number=.,Type=Integer,Description="Homozygous alternate count of matched population SV">\n' > hdr_colors.txt
+
     pop_vcfs=(~{sep=" " population_vcfs})
 
-    # The population AF/nhomalt fields are Number=A, so svpack match fails on records
-    # with 2+ ALT alleles (pysam: "values expected to be N-tuple, given len=1").
-    # Split them first.
     # BND records have no SVLEN and are not in either population VCF, so they never match.
-    bcftools norm --multiallelics -any --output-type v ~{sv_vcf} \
-    | svpack \
-      filter \
-      --min-svlen ~{min_svlen} \
-      - \
+    bcftools annotate -h hdr_gnomad.txt ~{sv_vcf} \
     | svpack \
       match \
       -i AF -i N_HOMALT \
       - \
       "${pop_vcfs[0]}" \
     | bcftools annotate --rename-annots rename_gnomad.txt \
+    | bcftools annotate -h hdr_colors.txt \
     | svpack \
       match \
       -i AF -i nhomalt \
@@ -319,9 +314,6 @@ task svpack_annotate_sv {
       consequence \
       - \
       <(zcat ~{gff} || cat ~{gff}) \
-    | svpack \
-      tagzygosity \
-      - \
     > ~{out_prefix}.annotated.vcf
 
     bgzip --version
