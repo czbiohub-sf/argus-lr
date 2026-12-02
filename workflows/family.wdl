@@ -508,10 +508,17 @@ workflow humanwgs_family {
       out_prefix      = "~{family.family_id}.small_variants.splice_regions"
     }
 
-    call Somatic_annotation.spliceai_annotate as spliceaiGermline {
+    call Somatic_annotation.filter_vcf_quality_any_sample as filterSpliceaiQuality {
       input:
       input_vcf       = filterSpliceRegions.filtered_vcf,
       input_vcf_index = filterSpliceRegions.filtered_vcf_index,
+      out_prefix      = "~{family.family_id}.small_variants.splice_regions.hq"
+    }
+
+    call Somatic_annotation.spliceai_annotate as spliceaiGermline {
+      input:
+      input_vcf       = filterSpliceaiQuality.filtered_vcf,
+      input_vcf_index = filterSpliceaiQuality.filtered_vcf_index,
       ref_fasta       = ref_map["fasta"],
       ref_fasta_index = ref_map["fasta_index"]
     }

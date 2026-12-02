@@ -7,6 +7,7 @@ Releases before 1.0.0 were tagged retroactively from merges to `main`.
 
 ## Unreleased
 
+- SpliceAI scores only small variants with `FILTER=PASS` and at least one sample with GQ >= 20 and VAF >= 0.12 (new task `filter_vcf_quality_any_sample`, run after the splice-region filter). Variants outside this set have no `SpliceAI_*` annotations.
 - BREAKING: tertiary annotation (slivar gnotate, svpack match) no longer removes variants. Population allele frequency, `nhomalt`, pedigree segregation, and the SV population-match filter are gone (SVs under 50 bp are still removed); compound-heterozygous outputs and `slivar tsv` spreadsheets are removed. `slivar_*` keys in the tertiary map are unused and set to values that exclude nothing.
 - BREAKING: output keys and stat names renamed to match the order of record-removing steps (annotated, parent subtracted, high quality, prioritized). See `docs/report-handoff.md` for the full list.
 - High-impact/rare small variant TSV also requires `gnomad_af` and `colors_af` below 0.001 (or absent), and the small variant TSVs gain `gnomad_*` and `colors_*` columns.

@@ -122,6 +122,69 @@ task filter_vcf_by_regions {
     }
 }
 
+task filter_vcf_quality_any_sample {
+    meta {
+        description: "Keep records with FILTER=PASS (or '.') where at least one sample has GQ >= min_gq and VAF >= min_vaf. Records whose AD is missing or sums to 0 for a sample are not excluded by the VAF test for that sample."
+    }
+
+    input {
+        File input_vcf
+        File input_vcf_index
+        String out_prefix
+        Int min_gq = 20
+        Float min_vaf = 0.12
+        Int mem_gb = 4
+    }
+
+    Int disk_size = ceil(size(input_vcf, "GB") * 2 + 1)
+
+    command <<<
+        set -euxo pipefail
+        bcftools --version
+
+        bcftools query \
+            -f '%CHROM\t%POS\t%FILTER[\t%GQ|%AD]\n' \
+            ~{input_vcf} \
+        | awk -F'\t' -v OFS='\t' -v min_gq=~{min_gq} -v min_vaf=~{min_vaf} '
+            $3 != "PASS" && $3 != "." { next }
+            {
+                for (i = 4; i <= NF; i++) {
+                    split($i, f, "|")
+                    if (f[1] == "." || f[1] + 0 < min_gq) continue
+                    split(f[2], ad, ",")
+                    depth = ad[1] + ad[2]
+                    if (f[2] != "." && depth > 0 && ad[2] / depth < min_vaf) continue
+                    print $1, $2
+                    break
+                }
+            }' \
+        | sort -k1,1V -k2,2n -u \
+        | bgzip -c > keep_sites.tsv.gz
+        tabix -s1 -b2 -e2 keep_sites.tsv.gz
+
+        bcftools view \
+            --targets-file keep_sites.tsv.gz \
+            --output-type z \
+            --output ~{out_prefix}.vcf.gz \
+            ~{input_vcf}
+
+        bcftools index --tbi ~{out_prefix}.vcf.gz
+    >>>
+
+    output {
+        File filtered_vcf       = "~{out_prefix}.vcf.gz"
+        File filtered_vcf_index = "~{out_prefix}.vcf.gz.tbi"
+    }
+
+    runtime {
+        docker: "quay.io/pacbio/pb_wdl_base@sha256:4b889a1f21a6a7fecf18820613cf610103966a93218de772caba126ab70a8e87"
+        memory: "~{mem_gb} GB"
+        disk: disk_size + " GB"
+        maxRetries: 2
+        preemptible: 1
+    }
+}
+
 task spliceai_annotate {
     input {
         File input_vcf
