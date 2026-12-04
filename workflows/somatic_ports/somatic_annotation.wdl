@@ -4,9 +4,21 @@ version 1.1
 
 ## task definitons
 task make_splice_region_bed {
+    meta {
+        description: "BED of exons (all transcripts) of the target genes, padded by `distance`. Target genes are `genes` plus, when include_lof_role_genes is true, genes whose IntOGen role is loss-of-function in more cohorts than activating or ambiguous."
+    }
+
     input {
+        Array[String] genes = [
+            "TP53", "MDM2", "MDM4", "ATM", "CDKN2A", "CHEK2", "PPM1D", "CDKN1A", "GADD45A", "DDB2",
+            "RRM2B", "BBC3", "PMAIP1", "BAX",
+            "BCOR", "PCGF1", "KDM2B", "SKP1", "RNF2", "RING1", "RYBP", "YAF2", "USP7", "TRIM27",
+            "BCL6", "NCOR2", "HDAC1", "HDAC3", "HDAC5",
+            "EP300", "USP28", "TP53BP1", "RB1", "PTEN", "NF1", "NF2", "LATS2", "TSC1", "TSC2",
+            "STK11", "SMAD4", "ARID1A", "KMT2D", "CREBBP"
+        ]
         File ref_gff
-        Array[String] extra_genes = ["BCOR"]
+        Boolean include_lof_role_genes = true
         Int distance = 500
         Int mem_gb = 8
     }
@@ -14,57 +26,78 @@ task make_splice_region_bed {
     command <<<
         set -euxo pipefail
 
-        printf '%s\n' ~{sep(' ', extra_genes)} > extra_genes.txt
+        printf '%s\n' ~{sep(' ', genes)} > genes.txt
 
         python3 <<'PYEOF'
-import gzip, sys
+import collections, gzip, sys
 
 distance = ~{distance}
+include_lof = "~{include_lof_role_genes}" == "true"
 
-extra_genes = set()
-with open('extra_genes.txt') as f:
+target_genes = set()
+with open('genes.txt') as f:
     for line in f:
         g = line.strip()
         if g:
-            extra_genes.add(g)
+            target_genes.add(g)
+n_explicit = len(target_genes)
 
-cgc_genes = set()
-cgc_path = '/app/Compendium_Cancer_Genes.tsv'
-with open(cgc_path) as f:
-    header = f.readline().rstrip('\n').split('\t')
-    symbol_col = header.index('SYMBOL')
-    for line in f:
-        parts = line.rstrip('\n').split('\t')
-        if len(parts) > symbol_col and parts[symbol_col]:
-            cgc_genes.add(parts[symbol_col])
-
-target_genes = cgc_genes | extra_genes
-sys.stderr.write(f"Targeting {len(target_genes)} genes ({len(cgc_genes)} CGC + {len(extra_genes)} extra)\n")
+if include_lof:
+    roles = collections.defaultdict(collections.Counter)
+    with open('/app/Compendium_Cancer_Genes.tsv') as f:
+        header = f.readline().rstrip('\n').split('\t')
+        symbol_col = header.index('SYMBOL')
+        role_col = header.index('ROLE')
+        for line in f:
+            parts = line.rstrip('\n').split('\t')
+            if len(parts) > max(symbol_col, role_col) and parts[symbol_col]:
+                roles[parts[symbol_col]][parts[role_col]] += 1
+    lof_genes = {g for g, c in roles.items()
+                 if c['LoF'] > c['Act'] and c['LoF'] >= c['ambiguous']}
+    target_genes |= lof_genes
+sys.stderr.write(f"Targeting {len(target_genes)} genes ({n_explicit} listed)\n")
 
 gff_path = '~{ref_gff}'
 opener = gzip.open if gff_path.endswith('.gz') else open
-regions = []
+gene_name = {}
+transcript_gene = {}
+exons = []
 with opener(gff_path, 'rt') as f:
     for line in f:
         if line.startswith('#'):
             continue
         parts = line.rstrip('\n').split('\t')
-        if len(parts) < 9 or parts[2] != 'gene':
+        if len(parts) < 9:
+            continue
+        feature = parts[2]
+        if feature not in ('gene', 'exon') and 'Parent=' not in parts[8]:
             continue
         attrs = {}
         for kv in parts[8].split(';'):
             if '=' in kv:
                 k, v = kv.split('=', 1)
                 attrs[k.strip()] = v.strip()
-        gene_name = attrs.get('Name') or attrs.get('gene_name') or attrs.get('gene_id', '')
-        if gene_name in target_genes:
-            chrom = parts[0]
-            start = max(0, int(parts[3]) - 1 - distance)  # GFF3 1-based → BED 0-based, plus padding
-            end   = int(parts[4]) + distance
-            regions.append((chrom, start, end, gene_name))
+        if feature == 'gene':
+            gene_name[attrs['ID']] = attrs.get('Name') or attrs.get('gene_name') or attrs.get('gene_id', '')
+        elif feature == 'exon':
+            exons.append((parts[0], int(parts[3]), int(parts[4]), attrs.get('Parent', '')))
+        elif attrs.get('Parent') in gene_name and 'ID' in attrs:
+            transcript_gene[attrs['ID']] = gene_name[attrs['Parent']]
 
-regions.sort(key=lambda x: (x[0], x[1]))
-sys.stderr.write(f"Writing {len(regions)} gene regions to BED\n")
+regions = set()
+genes_hit = set()
+for chrom, start, end, parent in exons:
+    g = transcript_gene.get(parent)
+    if g in target_genes:
+        genes_hit.add(g)
+        # GFF3 is 1-based inclusive; BED is 0-based half-open
+        regions.add((chrom, max(0, start - 1 - distance), end + distance, g))
+
+missing = sorted(target_genes - genes_hit)
+if missing:
+    sys.stderr.write(f"No exons found for {len(missing)} genes: {' '.join(missing)}\n")
+regions = sorted(regions, key=lambda x: (x[0], x[1], x[2]))
+sys.stderr.write(f"Writing {len(regions)} exon regions to BED\n")
 with open('splice_regions.bed', 'w') as f:
     for chrom, start, end, name in regions:
         f.write(f'{chrom}\t{start}\t{end}\t{name}\n')
