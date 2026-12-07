@@ -103,8 +103,12 @@ task count_vcf_variants {
   command <<<
     set -euo pipefail
     if [ -n "~{default="" sample_id}" ]; then
-      # Count records where this sample has a non-ref, non-missing genotype
-      bcftools view -H -s "~{sample_id}" -i 'GT!="mis" && GT!="ref"' ~{vcf} | wc -l
+      # Count records where this sample has a non-ref, non-missing genotype.
+      # Subset to the sample first: bcftools view evaluates -i before -s, so a single
+      # command would test the genotypes of every sample in the file.
+      bcftools view --samples "~{sample_id}" --output-type u ~{vcf} \
+        | bcftools view -H -i 'GT="alt"' \
+        | wc -l
     else
       bcftools view -H ~{vcf} | wc -l
     fi
@@ -175,7 +179,7 @@ task count_tsv_rows {
 
 task bcftools_qual_filter {
   meta {
-    description: "Filter variants to FILTER=PASS. Small variants and sawfish SVs additionally require GQ>=20 and, if AD is present, VAF>0.1. PAV assembly SVs (identified by presence of INFO/COV_PROP) skip the GQ filter and instead require all haplotype COV_PROP values >0.1."
+    description: "Filter variants to FILTER=PASS. Small variants and sawfish SVs additionally require GQ>=20 and, if AD is present, VAF>=0.12. PAV assembly SVs (identified by presence of INFO/COV_PROP) skip the GQ filter and instead require all haplotype COV_PROP values >0.1."
   }
 
   parameter_meta {
@@ -217,12 +221,12 @@ task bcftools_qual_filter {
     bcftools index --tbi reheaded.vcf.gz
 
     # Unified filter:
-    #   Non-PAV (INFO/COV_PROP absent): require GQ>=20; if AD present, VAF>0.1.
+    #   Non-PAV (INFO/COV_PROP absent): require GQ>=20; if AD present, VAF>=0.12.
     #   PAV (INFO/COV_PROP present):    require MIN(COV_PROP)>0.1; no GQ check.
     bcftools view \
       --output-type z \
       -i '(FILTER="PASS" || FILTER=".") && (
-        (INFO/COV_PROP="." && GQ>=20 && (AD[0:0]="." || (AD[0:0]+AD[0:1])=0 || AD[0:1]/(AD[0:0]+AD[0:1]) > 0.1)) ||
+        (INFO/COV_PROP="." && GQ>=20 && (AD[0:0]="." || (AD[0:0]+AD[0:1])=0 || AD[0:1]/(AD[0:0]+AD[0:1]) >= 0.12)) ||
         (INFO/COV_PROP!="." && MIN(INFO/COV_PROP) > 0.1)
       )' \
       reheaded.vcf.gz \

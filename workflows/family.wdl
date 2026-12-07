@@ -448,16 +448,13 @@ workflow humanwgs_family {
 
   #############################################################
   # 5)                  Tertiary Analysis                     #
-  #    Quality filtering: PASS, GQ>=20, DP>=6, pop-AF<=0.03   #
+  #    Annotation only: gnomAD/CoLoRSdb frequencies and        #
+  #    consequences are added; no variants are removed.        #
   #############################################################
 
   if (defined(tertiary_map_file)) {
     call TertiaryAnalysis.tertiary_analysis {
       input:
-      sample_metadata            = sample_metadata,
-      phenotypes                 = phenotypes,
-      is_trio_kid                = is_trio_kid,
-      is_duo_kid                 = is_duo_kid,
       small_variant_vcf          = select_first([merge_small_variant_vcfs.merged_vcf, downstream.phased_small_variant_vcf[0]]),
       small_variant_vcf_index    = select_first([merge_small_variant_vcfs.merged_vcf_index, downstream.phased_small_variant_vcf_index[0]]),
       sv_vcf                     = select_first([merge_sv_vcfs.merged_vcf, downstream.phased_sv_vcf[0]]),
@@ -466,39 +463,22 @@ workflow humanwgs_family {
       tertiary_map_file          = select_first([tertiary_map_file]),
       default_runtime_attributes = default_runtime_attributes
     }
-
-    # Count per-sample variants after quality filtering (tertiary)
-    scatter (sample_index in range(length(family.samples))) {
-      call Bcftools_aux.count_vcf_variants as count_tertiary_snv {
-        input:
-          vcf = select_first([tertiary_analysis.small_variant_filtered_vcf]),
-          sample_id = sample_id[sample_index],
-          runtime_attributes = default_runtime_attributes
-      }
-      call Bcftools_aux.count_vcf_variants as count_tertiary_sv {
-        input:
-          vcf = select_first([tertiary_analysis.sv_filtered_vcf]),
-          sample_id = sample_id[sample_index],
-          runtime_attributes = default_runtime_attributes
-      }
-    }
   }
 
   #############################################################
-  # 6) Annotation & parent filtering                          #
-  #    Consumes tertiary-filtered VCFs (quality-filtered).     #
-  #    NOTE: truvari parent-filtering may partially overlap    #
-  #    with slivar's segregation filters in tertiary, but both #
-  #    are kept intentionally for their distinct outputs.       #
+  # 6) Annotation, parent subtraction, quality filtering,     #
+  #    prioritization. Order of record-removing steps:        #
+  #    parent subtraction, then high-quality filter, then     #
+  #    impact/frequency (small variants) or ACMG class (SVs). #
   #############################################################
 
   if (defined(tertiary_map_file) && defined(somatic_map_file)) {
     Map [String, String] somatic_map = read_map(somatic_map_file)
 
-    # Normalize tertiary-filtered variants (quality-filtered input)
+    # Split multiallelic records of the annotated tertiary VCFs
     call Bcftools_norm.bcftools_norm_split_multiallelic as normalize_small_variants {
       input:
-      input_vcf           = select_first([tertiary_analysis.small_variant_filtered_vcf]),
+      input_vcf           = select_first([tertiary_analysis.annotated_small_variant_vcf]),
       ref_fasta           = ref_map["fasta"],
       ref_fasta_index     = ref_map["fasta_index"],
       out_prefix          = "~{family.family_id}.small_variants.normalized",
@@ -507,8 +487,8 @@ workflow humanwgs_family {
 
     call Bcftools_norm.bcftools_norm_split_multiallelic as normalize_sv {
       input:
-      input_vcf           = select_first([tertiary_analysis.sv_filtered_vcf]),
-      input_vcf_index     = select_first([tertiary_analysis.sv_filtered_vcf_index]),
+      input_vcf           = select_first([tertiary_analysis.annotated_sv_vcf]),
+      input_vcf_index     = select_first([tertiary_analysis.annotated_sv_vcf_index]),
       ref_fasta           = ref_map["fasta"],
       ref_fasta_index     = ref_map["fasta_index"],
       out_prefix          = "~{family.family_id}.sv.normalized",
@@ -528,10 +508,17 @@ workflow humanwgs_family {
       out_prefix      = "~{family.family_id}.small_variants.splice_regions"
     }
 
-    call Somatic_annotation.spliceai_annotate as spliceaiGermline {
+    call Somatic_annotation.filter_vcf_quality_any_sample as filterSpliceaiQuality {
       input:
       input_vcf       = filterSpliceRegions.filtered_vcf,
       input_vcf_index = filterSpliceRegions.filtered_vcf_index,
+      out_prefix      = "~{family.family_id}.small_variants.splice_regions.hq"
+    }
+
+    call Somatic_annotation.spliceai_annotate as spliceaiGermline {
+      input:
+      input_vcf       = filterSpliceaiQuality.filtered_vcf,
+      input_vcf_index = filterSpliceaiQuality.filtered_vcf_index,
       ref_fasta       = ref_map["fasta"],
       ref_fasta_index = ref_map["fasta_index"]
     }
@@ -625,6 +612,8 @@ workflow humanwgs_family {
         parent_index            = parent_index,
         family_merged_vcf       = if parent_index != 999 then truvari_collapse_small_variants.truvari_merge_vcf else None,
         parent_sample_id        = if parent_index != 999 then resolved_parent_id[sample_index] else None,
+        parent_gvcf             = if parent_index != 999 then upstream.small_variant_gvcf[parent_index] else None,
+        parent_gvcf_index       = if parent_index != 999 then upstream.small_variant_gvcf_index[parent_index] else None,
         runtime_attributes      = default_runtime_attributes
       }
 
@@ -637,21 +626,22 @@ workflow humanwgs_family {
         parent_index            = parent_index,
         family_merged_vcf       = if parent_index != 999 then truvari_collapse_sv.truvari_merge_vcf else None,
         parent_sample_id        = if parent_index != 999 then resolved_parent_id[sample_index] else None,
+        parent_mosdepth_regions = if parent_index != 999 then upstream.mosdepth_region_bed[parent_index] else None,
         runtime_attributes      = default_runtime_attributes
       }
 
-      # Quality filtering: GQ > 20 and FILTER=PASS, applied per-sample after parent filtering
+      # High-quality filter, per sample after parent subtraction: FILTER=PASS, GQ >= 20, VAF >= 0.12 (PAV SVs: COV_PROP > 0.1)
       call Bcftools_aux.bcftools_qual_filter as qual_filter_small_variants {
         input:
           vcf                = parent_filter_small_variants.filtered_vcf,
-          out_prefix         = "~{sample_id[sample_index]}.small_variants.qual_filtered",
+          out_prefix         = "~{sample_id[sample_index]}.small_variants.high_quality",
           runtime_attributes = default_runtime_attributes
       }
 
       call Bcftools_aux.bcftools_qual_filter as qual_filter_sv {
         input:
           vcf                = parent_filter_sv.filtered_vcf,
-          out_prefix         = "~{sample_id[sample_index]}.sv.qual_filtered",
+          out_prefix         = "~{sample_id[sample_index]}.sv.high_quality",
           runtime_attributes = default_runtime_attributes
       }
 
@@ -676,39 +666,51 @@ workflow humanwgs_family {
         threads       = 2
       }
 
-      # Count variants after parent filtering
-      call Bcftools_aux.count_vcf_variants as count_parent_filtered_snv {
+      # Stage counts: records where this sample has a non-ref, non-missing genotype
+      call Bcftools_aux.count_vcf_variants as count_annotated_small_variants {
+        input:
+          vcf = normalize_small_variants.normalized_vcf,
+          sample_id = sample_id[sample_index],
+          runtime_attributes = default_runtime_attributes
+      }
+      call Bcftools_aux.count_vcf_variants as count_annotated_sv {
+        input:
+          vcf = normalize_sv.normalized_vcf,
+          sample_id = sample_id[sample_index],
+          runtime_attributes = default_runtime_attributes
+      }
+      call Bcftools_aux.count_vcf_variants as count_parent_subtracted_small_variants {
         input:
           vcf = parent_filter_small_variants.filtered_vcf,
+          sample_id = sample_id[sample_index],
           runtime_attributes = default_runtime_attributes
       }
-      call Bcftools_aux.count_vcf_variants as count_parent_filtered_sv {
+      call Bcftools_aux.count_vcf_variants as count_parent_subtracted_sv {
         input:
           vcf = parent_filter_sv.filtered_vcf,
+          sample_id = sample_id[sample_index],
           runtime_attributes = default_runtime_attributes
       }
-
-      # Count variants after GQ/VAF filtering
-      call Bcftools_aux.count_vcf_variants as count_qual_filtered_small_variants {
+      call Bcftools_aux.count_vcf_variants as count_high_quality_small_variants {
         input:
           vcf = qual_filter_small_variants.filtered_vcf,
+          sample_id = sample_id[sample_index],
           runtime_attributes = default_runtime_attributes
       }
-      call Bcftools_aux.count_vcf_variants as count_qual_filtered_sv {
+      call Bcftools_aux.count_vcf_variants as count_high_quality_sv {
         input:
           vcf = qual_filter_sv.filtered_vcf,
+          sample_id = sample_id[sample_index],
           runtime_attributes = default_runtime_attributes
       }
-
-      # Count variants after concern annotation
-      call Bcftools_aux.count_tsv_rows as count_concerning_snv {
+      call Bcftools_aux.count_tsv_rows as count_high_impact_rare_small_variants {
         input:
-          tsv = prioritizeSomatic.vep_annotated_filtered_tsv,
+          tsv = prioritizeSomatic.vep_annotated_high_impact_rare_tsv,
           runtime_attributes = default_runtime_attributes
       }
-      call Bcftools_aux.count_tsv_rows as count_concerning_sv {
+      call Bcftools_aux.count_tsv_rows as count_acmg_class_4_5_sv {
         input:
-          tsv = prioritize_sv.annotSV_concerning_tsv,
+          tsv = prioritize_sv.annotSV_acmg_class_4_5_tsv,
           runtime_attributes = default_runtime_attributes
       }
     }
@@ -748,14 +750,14 @@ workflow humanwgs_family {
       flatten([['sv_BND_count'], downstream.stat_sv_BND_count]),
       flatten([['trgt_genotyped_count'], downstream.stat_trgt_genotyped_count]),
       flatten([['trgt_uncalled_count'], downstream.stat_trgt_uncalled_count]),
-      flatten([['quality_filtered_SNV_count'], select_first([count_tertiary_snv.variant_count, []])]),
-      flatten([['quality_filtered_SV_count'], select_first([count_tertiary_sv.variant_count, []])]),
-      flatten([['parent_filtered_SNV_count'], select_first([count_parent_filtered_snv.variant_count, []])]),
-      flatten([['parent_filtered_SV_count'], select_first([count_parent_filtered_sv.variant_count, []])]),
-      flatten([['qual_filtered_small_variant_count'], select_first([count_qual_filtered_small_variants.variant_count, []])]),
-      flatten([['qual_filtered_SV_count'], select_first([count_qual_filtered_sv.variant_count, []])]),
-      flatten([['concerning_SNV_count'], select_first([count_concerning_snv.row_count, []])]),
-      flatten([['concerning_SV_count'], select_first([count_concerning_sv.row_count, []])])
+      flatten([['small_variant_annotated_count'], select_first([count_annotated_small_variants.variant_count, []])]),
+      flatten([['sv_annotated_count'], select_first([count_annotated_sv.variant_count, []])]),
+      flatten([['small_variant_parent_subtracted_count'], select_first([count_parent_subtracted_small_variants.variant_count, []])]),
+      flatten([['sv_parent_subtracted_count'], select_first([count_parent_subtracted_sv.variant_count, []])]),
+      flatten([['small_variant_high_quality_count'], select_first([count_high_quality_small_variants.variant_count, []])]),
+      flatten([['sv_high_quality_count'], select_first([count_high_quality_sv.variant_count, []])]),
+      flatten([['small_variant_high_impact_rare_count'], select_first([count_high_impact_rare_small_variants.row_count, []])]),
+      flatten([['sv_acmg_class_4_5_count'], select_first([count_acmg_class_4_5_sv.row_count, []])])
   ]
 
   call Utilities.consolidate_stats {
@@ -931,25 +933,25 @@ workflow humanwgs_family {
     Array[File]? truvari_sv_vcf                       = bcftools_split_sv.split_vcfs
     Array[File]? truvari_sv_vcf_index                 = bcftools_split_sv.split_vcfs_index
 
-    Array[File]? parent_filtered_small_variant_vcf       = parent_filter_small_variants.filtered_vcf
-    Array[File]? parent_filtered_small_variant_vcf_index = parent_filter_small_variants.filtered_vcf_index
-    Array[File]? parent_filtered_sv_vcf                  = parent_filter_sv.filtered_vcf
-    Array[File]? parent_filtered_sv_vcf_index            = parent_filter_sv.filtered_vcf_index
+    Array[File]? parent_subtracted_small_variant_vcf       = parent_filter_small_variants.filtered_vcf
+    Array[File]? parent_subtracted_small_variant_vcf_index = parent_filter_small_variants.filtered_vcf_index
+    Array[File]? parent_subtracted_sv_vcf                  = parent_filter_sv.filtered_vcf
+    Array[File]? parent_subtracted_sv_vcf_index            = parent_filter_sv.filtered_vcf_index
 
-    Array[File]? qual_filtered_small_variant_vcf       = qual_filter_small_variants.filtered_vcf
-    Array[File]? qual_filtered_small_variant_vcf_index = qual_filter_small_variants.filtered_vcf_index
-    Array[File]? qual_filtered_sv_vcf                  = qual_filter_sv.filtered_vcf
-    Array[File]? qual_filtered_sv_vcf_index            = qual_filter_sv.filtered_vcf_index
+    Array[File]? high_quality_small_variant_vcf       = qual_filter_small_variants.filtered_vcf
+    Array[File]? high_quality_small_variant_vcf_index = qual_filter_small_variants.filtered_vcf_index
+    Array[File]? high_quality_sv_vcf                  = qual_filter_sv.filtered_vcf
+    Array[File]? high_quality_sv_vcf_index            = qual_filter_sv.filtered_vcf_index
 
-    # Variant count summary stats at each filtering stage
-    Array[String]? stat_quality_filtered_SNV_count              = count_tertiary_snv.variant_count
-    Array[String]? stat_quality_filtered_SV_count               = count_tertiary_sv.variant_count
-    Array[String]? stat_parent_filtered_SNV_count               = count_parent_filtered_snv.variant_count
-    Array[String]? stat_parent_filtered_SV_count                = count_parent_filtered_sv.variant_count
-    Array[String]? stat_qual_filtered_small_variant_count     = count_qual_filtered_small_variants.variant_count
-    Array[String]? stat_qual_filtered_SV_count                = count_qual_filtered_sv.variant_count
-    Array[String]? stat_concerning_SNV_count                    = count_concerning_snv.row_count
-    Array[String]? stat_concerning_SV_count                     = count_concerning_sv.row_count
+    # Per-sample variant counts at each stage (non-ref, non-missing genotype)
+    Array[String]? stat_small_variant_annotated_count           = count_annotated_small_variants.variant_count
+    Array[String]? stat_sv_annotated_count                      = count_annotated_sv.variant_count
+    Array[String]? stat_small_variant_parent_subtracted_count   = count_parent_subtracted_small_variants.variant_count
+    Array[String]? stat_sv_parent_subtracted_count              = count_parent_subtracted_sv.variant_count
+    Array[String]? stat_small_variant_high_quality_count        = count_high_quality_small_variants.variant_count
+    Array[String]? stat_sv_high_quality_count                   = count_high_quality_sv.variant_count
+    Array[String]? stat_small_variant_high_impact_rare_count    = count_high_impact_rare_small_variants.row_count
+    Array[String]? stat_sv_acmg_class_4_5_count                 = count_acmg_class_4_5_sv.row_count
 
     # annotation analysis outputs
     File? merged_vep_annotated_vcf                            = annotateSpliceAI.annotated_vcf
@@ -957,24 +959,19 @@ workflow humanwgs_family {
     # SV annotations only come in tsv form.
     Array[File]? sv_annotated_tsv                             = annotate_parent_filter_sv.annotated_tsv
     Array[File]? sv_annotated_ranked_tsv                      = select_first([prioritize_sv.annotSV_ranked_tsv])
-    Array[File]? sv_annotated_concerning_tsv                  = select_first([prioritize_sv.annotSV_concerning_tsv])
+    Array[File]? sv_acmg_class_4_5_tsv                        = select_first([prioritize_sv.annotSV_acmg_class_4_5_tsv])
     Array[File]? sv_annotated_ccg_tsv                         = select_first([prioritize_sv.annotSV_ccg_tsv])
     Array[File]? sv_annotated_ccg_ranked_tsv                  = select_first([prioritize_sv.annotSV_ccg_ranked_tsv])
 
     Array[File]? small_variant_annotated_tsv                  = prioritizeSomatic.vep_annotated_tsv
     Array[File]? small_variant_annotated_ranked_tsv           = prioritizeSomatic.vep_annotated_ranked_tsv
-    Array[File]? small_variant_annotated_filtered_tsv         = prioritizeSomatic.vep_annotated_filtered_tsv
+    Array[File]? small_variant_high_impact_rare_tsv           = prioritizeSomatic.vep_annotated_high_impact_rare_tsv
 
-    # tertiary analysis outputs
-    File? tertiary_small_variant_filtered_vcf           = tertiary_analysis.small_variant_filtered_vcf
-    File? tertiary_small_variant_filtered_vcf_index     = tertiary_analysis.small_variant_filtered_vcf_index
-    File? tertiary_small_variant_filtered_tsv           = tertiary_analysis.small_variant_filtered_tsv
-    File? tertiary_small_variant_compound_het_vcf       = tertiary_analysis.small_variant_compound_het_vcf
-    File? tertiary_small_variant_compound_het_vcf_index = tertiary_analysis.small_variant_compound_het_vcf_index
-    File? tertiary_small_variant_compound_het_tsv       = tertiary_analysis.small_variant_compound_het_tsv
-    File? tertiary_sv_filtered_vcf                      = tertiary_analysis.sv_filtered_vcf
-    File? tertiary_sv_filtered_vcf_index                = tertiary_analysis.sv_filtered_vcf_index
-    File? tertiary_sv_filtered_tsv                      = tertiary_analysis.sv_filtered_tsv
+    # tertiary annotation outputs (all records retained)
+    File? annotated_small_variant_vcf           = tertiary_analysis.annotated_small_variant_vcf
+    File? annotated_small_variant_vcf_index     = tertiary_analysis.annotated_small_variant_vcf_index
+    File? annotated_sv_vcf                      = tertiary_analysis.annotated_sv_vcf
+    File? annotated_sv_vcf_index                = tertiary_analysis.annotated_sv_vcf_index
 
     # CRISPR edit QC outputs (read-based)
     Array[File?] edit_qc_filtered_reads_fasta   = crispr_edit_qc.filtered_reads_fasta

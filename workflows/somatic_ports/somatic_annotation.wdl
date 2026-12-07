@@ -4,9 +4,21 @@ version 1.1
 
 ## task definitons
 task make_splice_region_bed {
+    meta {
+        description: "BED of exons (all transcripts) of the target genes, padded by `distance`. Target genes are `genes` plus, when include_lof_role_genes is true, genes whose IntOGen role is loss-of-function in more cohorts than activating or ambiguous."
+    }
+
     input {
+        Array[String] genes = [
+            "TP53", "MDM2", "MDM4", "ATM", "CDKN2A", "CHEK2", "PPM1D", "CDKN1A", "GADD45A", "DDB2",
+            "RRM2B", "BBC3", "PMAIP1", "BAX",
+            "BCOR", "PCGF1", "KDM2B", "SKP1", "RNF2", "RING1", "RYBP", "YAF2", "USP7", "TRIM27",
+            "BCL6", "NCOR2", "HDAC1", "HDAC3", "HDAC5",
+            "EP300", "USP28", "TP53BP1", "RB1", "PTEN", "NF1", "NF2", "LATS2", "TSC1", "TSC2",
+            "STK11", "SMAD4", "ARID1A", "KMT2D", "CREBBP"
+        ]
         File ref_gff
-        Array[String] extra_genes = ["BCOR"]
+        Boolean include_lof_role_genes = true
         Int distance = 500
         Int mem_gb = 8
     }
@@ -14,57 +26,78 @@ task make_splice_region_bed {
     command <<<
         set -euxo pipefail
 
-        printf '%s\n' ~{sep(' ', extra_genes)} > extra_genes.txt
+        printf '%s\n' ~{sep(' ', genes)} > genes.txt
 
         python3 <<'PYEOF'
-import gzip, sys
+import collections, gzip, sys
 
 distance = ~{distance}
+include_lof = "~{include_lof_role_genes}" == "true"
 
-extra_genes = set()
-with open('extra_genes.txt') as f:
+target_genes = set()
+with open('genes.txt') as f:
     for line in f:
         g = line.strip()
         if g:
-            extra_genes.add(g)
+            target_genes.add(g)
+n_explicit = len(target_genes)
 
-cgc_genes = set()
-cgc_path = '/app/Compendium_Cancer_Genes.tsv'
-with open(cgc_path) as f:
-    header = f.readline().rstrip('\n').split('\t')
-    symbol_col = header.index('SYMBOL')
-    for line in f:
-        parts = line.rstrip('\n').split('\t')
-        if len(parts) > symbol_col and parts[symbol_col]:
-            cgc_genes.add(parts[symbol_col])
-
-target_genes = cgc_genes | extra_genes
-sys.stderr.write(f"Targeting {len(target_genes)} genes ({len(cgc_genes)} CGC + {len(extra_genes)} extra)\n")
+if include_lof:
+    roles = collections.defaultdict(collections.Counter)
+    with open('/app/Compendium_Cancer_Genes.tsv') as f:
+        header = f.readline().rstrip('\n').split('\t')
+        symbol_col = header.index('SYMBOL')
+        role_col = header.index('ROLE')
+        for line in f:
+            parts = line.rstrip('\n').split('\t')
+            if len(parts) > max(symbol_col, role_col) and parts[symbol_col]:
+                roles[parts[symbol_col]][parts[role_col]] += 1
+    lof_genes = {g for g, c in roles.items()
+                 if c['LoF'] > c['Act'] and c['LoF'] >= c['ambiguous']}
+    target_genes |= lof_genes
+sys.stderr.write(f"Targeting {len(target_genes)} genes ({n_explicit} listed)\n")
 
 gff_path = '~{ref_gff}'
 opener = gzip.open if gff_path.endswith('.gz') else open
-regions = []
+gene_name = {}
+transcript_gene = {}
+exons = []
 with opener(gff_path, 'rt') as f:
     for line in f:
         if line.startswith('#'):
             continue
         parts = line.rstrip('\n').split('\t')
-        if len(parts) < 9 or parts[2] != 'gene':
+        if len(parts) < 9:
+            continue
+        feature = parts[2]
+        if feature not in ('gene', 'exon') and 'Parent=' not in parts[8]:
             continue
         attrs = {}
         for kv in parts[8].split(';'):
             if '=' in kv:
                 k, v = kv.split('=', 1)
                 attrs[k.strip()] = v.strip()
-        gene_name = attrs.get('Name') or attrs.get('gene_name') or attrs.get('gene_id', '')
-        if gene_name in target_genes:
-            chrom = parts[0]
-            start = max(0, int(parts[3]) - 1 - distance)  # GFF3 1-based → BED 0-based, plus padding
-            end   = int(parts[4]) + distance
-            regions.append((chrom, start, end, gene_name))
+        if feature == 'gene':
+            gene_name[attrs['ID']] = attrs.get('Name') or attrs.get('gene_name') or attrs.get('gene_id', '')
+        elif feature == 'exon':
+            exons.append((parts[0], int(parts[3]), int(parts[4]), attrs.get('Parent', '')))
+        elif attrs.get('Parent') in gene_name and 'ID' in attrs:
+            transcript_gene[attrs['ID']] = gene_name[attrs['Parent']]
 
-regions.sort(key=lambda x: (x[0], x[1]))
-sys.stderr.write(f"Writing {len(regions)} gene regions to BED\n")
+regions = set()
+genes_hit = set()
+for chrom, start, end, parent in exons:
+    g = transcript_gene.get(parent)
+    if g in target_genes:
+        genes_hit.add(g)
+        # GFF3 is 1-based inclusive; BED is 0-based half-open
+        regions.add((chrom, max(0, start - 1 - distance), end + distance, g))
+
+missing = sorted(target_genes - genes_hit)
+if missing:
+    sys.stderr.write(f"No exons found for {len(missing)} genes: {' '.join(missing)}\n")
+regions = sorted(regions, key=lambda x: (x[0], x[1], x[2]))
+sys.stderr.write(f"Writing {len(regions)} exon regions to BED\n")
 with open('splice_regions.bed', 'w') as f:
     for chrom, start, end, name in regions:
         f.write(f'{chrom}\t{start}\t{end}\t{name}\n')
@@ -101,6 +134,69 @@ task filter_vcf_by_regions {
 
         bcftools view \
             --regions-file ~{regions_bed} \
+            --output-type z \
+            --output ~{out_prefix}.vcf.gz \
+            ~{input_vcf}
+
+        bcftools index --tbi ~{out_prefix}.vcf.gz
+    >>>
+
+    output {
+        File filtered_vcf       = "~{out_prefix}.vcf.gz"
+        File filtered_vcf_index = "~{out_prefix}.vcf.gz.tbi"
+    }
+
+    runtime {
+        docker: "quay.io/pacbio/pb_wdl_base@sha256:4b889a1f21a6a7fecf18820613cf610103966a93218de772caba126ab70a8e87"
+        memory: "~{mem_gb} GB"
+        disk: disk_size + " GB"
+        maxRetries: 2
+        preemptible: 1
+    }
+}
+
+task filter_vcf_quality_any_sample {
+    meta {
+        description: "Keep records with FILTER=PASS (or '.') where at least one sample has GQ >= min_gq and VAF >= min_vaf. Records whose AD is missing or sums to 0 for a sample are not excluded by the VAF test for that sample."
+    }
+
+    input {
+        File input_vcf
+        File input_vcf_index
+        String out_prefix
+        Int min_gq = 20
+        Float min_vaf = 0.12
+        Int mem_gb = 4
+    }
+
+    Int disk_size = ceil(size(input_vcf, "GB") * 2 + 1)
+
+    command <<<
+        set -euxo pipefail
+        bcftools --version
+
+        bcftools query \
+            -f '%CHROM\t%POS\t%FILTER[\t%GQ|%AD]\n' \
+            ~{input_vcf} \
+        | awk -F'\t' -v OFS='\t' -v min_gq=~{min_gq} -v min_vaf=~{min_vaf} '
+            $3 != "PASS" && $3 != "." { next }
+            {
+                for (i = 4; i <= NF; i++) {
+                    split($i, f, "|")
+                    if (f[1] == "." || f[1] + 0 < min_gq) continue
+                    split(f[2], ad, ",")
+                    depth = ad[1] + ad[2]
+                    if (f[2] != "." && depth > 0 && ad[2] / depth < min_vaf) continue
+                    print $1, $2
+                    break
+                }
+            }' \
+        | sort -k1,1V -k2,2n -u \
+        | bgzip -c > keep_sites.tsv.gz
+        tabix -s1 -b2 -e2 keep_sites.tsv.gz
+
+        bcftools view \
+            --targets-file keep_sites.tsv.gz \
             --output-type z \
             --output ~{out_prefix}.vcf.gz \
             ~{input_vcf}
@@ -319,6 +415,41 @@ task vep_annotate {
         if [ -f "~{clinvar_vcf}" ]; then
             extra_args="${extra_args} --custom ~{clinvar_vcf},ClinVar,vcf,exact,0,CLNSIG,CLNREVSTAT,CLNDN"
         fi
+      # --flag_pick_allele marks one consequence per allele with PICK=1,
+      # which --pick by itself doesn't set
+        cat > keep_pick.awk <<'AWKEOF'
+# Keep only CSQ entries with PICK==1; if a record has none, keep all entries.
+BEGIN { FS = OFS = "\t"; pi = 0 }
+/^##INFO=<ID=CSQ,/ {
+    s = $0; sub(/.*Format: /, "", s); sub(/".*/, "", s)
+    n = split(s, f, "|")
+    for (i = 1; i <= n; i++) if (f[i] == "PICK") pi = i
+    if (pi == 0) { print "keep_pick.awk: PICK not in CSQ format" > "/dev/stderr"; exit 2 }
+    print; next
+}
+/^#/ { print; next }
+{
+    m = split($8, kv, ";")
+    for (j = 1; j <= m; j++) {
+        if (substr(kv[j], 1, 4) != "CSQ=") continue
+        ne = split(substr(kv[j], 5), ent, ",")
+        out = ""; kept = 0
+        for (e = 1; e <= ne; e++) {
+            split(ent[e], p, "|")
+            if (p[pi] == "1") { out = out (kept ? "," : "") ent[e]; kept++ }
+        }
+        if (kept > 0) kv[j] = "CSQ=" out
+        else nopick++
+        break
+    }
+    info = kv[1]
+    for (j = 2; j <= m; j++) info = info ";" kv[j]
+    $8 = info
+    print
+}
+END { print "records with no PICK=1 entry (kept unchanged): " nopick + 0 > "/dev/stderr" }
+AWKEOF
+
         vep \
             --cache \
             --offline \
@@ -333,14 +464,17 @@ task vep_annotate {
             --refseq \
             --check_existing \
             --vcf \
-            --pick \
+            --flag_pick_allele \
             --flag_pick_allele_gene \
+            --exclude_predicted \
             --everything \
             --plugin SpliceRegion \
-            --compress_output bgzip \
+            --no_stats \
             ${extra_args} \
             -i ~{input_vcf} \
-            -o ~{vep_annotated_vcf}
+            -o STDOUT \
+        | awk -f keep_pick.awk \
+        | bgzip -c > ~{vep_annotated_vcf}
 
         rm -rf vep_data/
 
@@ -491,7 +625,7 @@ task prioritize_sv_intogen {
     String CCG_tsv_name = "~{sub(basename(annotSV_tsv), "\\.tsv$", "")}_CCG.tsv"
     String CCG_ranked_tsv_name = "~{sub(basename(annotSV_tsv), "\\.tsv$", "")}_CCG.ranked.tsv"
     String ranked_tsv_name = "~{sub(basename(annotSV_tsv), "\\.tsv$", "")}.ranked.tsv"
-    String ranked_concerning_tsv_name = "~{sub(basename(annotSV_tsv), "\\.tsv$", "")}.ranked_concerning.tsv"
+    String acmg_class_4_5_tsv_name = "~{sub(basename(annotSV_tsv), "\\.tsv$", "")}.ranked_acmg_class_4_5.tsv"
 
     command <<<
     set -euxo pipefail
@@ -535,12 +669,12 @@ task prioritize_sv_intogen {
     acmg_col='$121'
     (head -1 ~{ranked_tsv_name} | awk -F '\t' -vOFS='\t' "${keep_columns}" &&
      tail -n +2 ~{ranked_tsv_name} | awk -F '\t' -vOFS='\t' "${acmg_col} != \"NA\" && ${acmg_col} > 3 ${keep_columns}"
-    ) > ~{ranked_concerning_tsv_name}
+    ) > ~{acmg_class_4_5_tsv_name}
     >>>
 
     output {
         File annotSV_ranked_tsv = "~{ranked_tsv_name}"
-        File annotSV_concerning_tsv = "~{ranked_concerning_tsv_name}"
+        File annotSV_acmg_class_4_5_tsv = "~{acmg_class_4_5_tsv_name}"
         File annotSV_ccg_tsv = "~{CCG_tsv_name}"
         File annotSV_ccg_ranked_tsv = "~{CCG_ranked_tsv_name}"
     }
@@ -561,22 +695,25 @@ task prioritize_small_variants {
         Int threads = 2
         String sample
         String pname="sample"
+        # Variants with MAX_AF (VEP), gnomad_af or colors_af (slivar gnotate) at or above this value
+        # are excluded from the high-impact/rare TSV. Sites absent from a database have no value or -1.
+        Float max_af = 0.001
     }
 
     Float file_size = ceil(size(vep_annotated_vcf, "GB") + 10)
     String fname = sub(basename(vep_annotated_vcf), "\\.vcf.gz", "") + ".tsv"
     String fname2 = sub(basename(vep_annotated_vcf), "\\.vcf.gz", "") + "_intogenCCG.tsv"
     String fname_ranked = sub(basename(vep_annotated_vcf), "\\.vcf.gz", "") + "_ranked.tsv"
-    String fname_filtered = sub(basename(vep_annotated_vcf), "\\.vcf.gz", "") + "_filtered.tsv"
+    String fname_high_impact_rare = sub(basename(vep_annotated_vcf), "\\.vcf.gz", "") + "_high_impact_rare.tsv"
 
     command <<<
     set -euxo pipefail
 
     csvtk version
 
-    echo -e "CHROM\tPOS\tREF\tALT\tFORMAT\t~{pname}\t$(bcftools +split-vep ~{vep_annotated_vcf} -l | cut -f2 | tr '\n' '\t' | sed 's/\t$//g')\tSpliceAI_DS_AG\tSpliceAI_DS_AL\tSpliceAI_DS_DG\tSpliceAI_DS_DL\tSpliceAI_SYMBOL" > ~{fname}
+    echo -e "CHROM\tPOS\tREF\tALT\tFORMAT\t~{pname}\t$(bcftools +split-vep ~{vep_annotated_vcf} -l | cut -f2 | tr '\n' '\t' | sed 's/\t$//g')\tSpliceAI_DS_AG\tSpliceAI_DS_AL\tSpliceAI_DS_DG\tSpliceAI_DS_DL\tSpliceAI_SYMBOL\tgnomad_af\tgnomad_nhomalt\tgnomad_ac\tcolors_af\tcolors_nhomalt\tcolors_ac" > ~{fname}
     bcftools view -s ~{sample} -e 'GT=".|." || GT="./." || GT="." || GT="ref"' ~{vep_annotated_vcf} \
-      | bcftools +split-vep -A tab -f '%CHROM\t%POS\t%REF\t%ALT\t%FORMAT\t%CSQ\t%INFO/SpliceAI_DS_AG\t%INFO/SpliceAI_DS_AL\t%INFO/SpliceAI_DS_DG\t%INFO/SpliceAI_DS_DL\t%INFO/SpliceAI_SYMBOL\n' >> ~{fname}
+      | bcftools +split-vep -A tab -f '%CHROM\t%POS\t%REF\t%ALT\t%FORMAT\t%CSQ\t%INFO/SpliceAI_DS_AG\t%INFO/SpliceAI_DS_AL\t%INFO/SpliceAI_DS_DG\t%INFO/SpliceAI_DS_DL\t%INFO/SpliceAI_SYMBOL\t%INFO/gnomad_af\t%INFO/gnomad_nhomalt\t%INFO/gnomad_ac\t%INFO/colors_af\t%INFO/colors_nhomalt\t%INFO/colors_ac\n' >> ~{fname}
 
     #RANKING AND FILTERING
     [[ -f "~{fname}" ]] || { echo "ERROR: ${fname} not found" >&2; exit 1; }
@@ -612,25 +749,31 @@ task prioritize_small_variants {
           }
         ' \
       >> "~{fname_ranked}"
-    # 5) find MAX_AF column index (1‐based)
+    # 5) find the allele frequency columns (1-based)
     IFS=$'\t' read -r -a hdr2 < <(head -n1 "~{fname_ranked}")
-    maxafcol=0
+    maxafcol=0; gnomadcol=0; colorscol=0
     for i in "${!hdr2[@]}"; do
-      [[ "${hdr2[i]}" == "MAX_AF" ]] && { maxafcol=$((i+1)); break; }
+      [[ "${hdr2[i]}" == "MAX_AF" ]] && maxafcol=$((i+1))
+      [[ "${hdr2[i]}" == "gnomad_af" ]] && gnomadcol=$((i+1))
+      [[ "${hdr2[i]}" == "colors_af" ]] && colorscol=$((i+1))
     done
-    [[ $maxafcol -gt 0 ]] || { echo "ERROR: MAX_AF column not found" >&2; exit 1; }
+    [[ $maxafcol -gt 0 && $gnomadcol -gt 0 && $colorscol -gt 0 ]] || { echo "ERROR: MAX_AF, gnomad_af or colors_af column not found" >&2; exit 1; }
 
-    # 6) filter HIGH or MODERATE impact and MAX_AF < 0.001 (Cite: 10.1038/s41525-021-00227-3)
-    awk -F $'\t' -v OFS=$'\t' -v impact="$impactcol" -v maxaf="$maxafcol" '
+    # 6) keep HIGH or MODERATE impact with every allele frequency below max_af
+    #    (MAX_AF cite: 10.1038/s41525-021-00227-3). An empty, "." or negative value
+    #    (-1 = site absent from the gnotate database) counts as absent and passes.
+    awk -F $'\t' -v OFS=$'\t' -v impact="$impactcol" -v maxaf="$maxafcol" \
+        -v gnomad="$gnomadcol" -v colors="$colorscol" -v cutoff="~{max_af}" '
+      function rare(v) { return (v == "" || v == "." || v + 0 < 0 || v + 0 < cutoff) }
       NR==1 { print; next }
-      ($impact=="HIGH" || $impact=="MODERATE") && ($maxaf == "" || $maxaf < 0.001)
-    ' "~{fname_ranked}" > "~{fname_filtered}"
+      ($impact=="HIGH" || $impact=="MODERATE") && rare($maxaf) && rare($gnomad) && rare($colors)
+    ' "~{fname_ranked}" > "~{fname_high_impact_rare}"
     >>>
 
     output {
         File vep_annotated_tsv = fname
         File vep_annotated_ranked_tsv = fname_ranked
-        File vep_annotated_filtered_tsv = fname_filtered
+        File vep_annotated_high_impact_rare_tsv = fname_high_impact_rare
         #File vep_annotated_tsv_intogenCCG = fname2
     }
 

@@ -289,7 +289,7 @@ else
     # newer than the cached .sif, rebuild instead of silently running a stale image.
     REPORT_STALE_FILE=""
     if [[ -f "$REPORT_SIF" ]]; then
-        REPORT_STALE_FILE=$(cd "$REPORT_REPO" && git ls-files -z | xargs -0 -I{} find "{}" -newer "$REPORT_SIF" 2>/dev/null | head -n1)
+        REPORT_STALE_FILE=$(cd "$REPORT_REPO" && git ls-files -z | xargs -0 -I{} find "{}" -newer "$REPORT_SIF" 2>/dev/null | head -n1 || true)
     fi
     if [[ -f "$REPORT_SIF" && -z "$REPORT_STALE_FILE" ]]; then
         echo "report-generator image already exists and is up to date: $REPORT_SIF"

@@ -72,9 +72,8 @@ flowchart TD
     trgt_merge["trgt merge"]
   end
   subgraph "`**Tertiary Analysis**`"
-    slivar_small_variants["slivar small variants"]
-    svpack["svpack filter and annotate"]
-    slivar_svpack["slivar svpack tsv"]
+    slivar_small_variants["slivar gnotate + bcftools csq (annotate only)"]
+    svpack["svpack match + consequence (annotate only)"]
   end
 
   trgt_catalog --> bait_fasta --> bait_fail_reads
@@ -114,7 +113,6 @@ flowchart TD
 
   merge_small_variants --> slivar_small_variants
   merge_svs --> svpack
-  svpack --> slivar_svpack
 ```
 
 ## Inputs
@@ -124,7 +122,7 @@ flowchart TD
 | [Family](https://github.com/PacificBiosciences/HiFi-human-WGS-WDL/blob/main/workflows/humanwgs_structs.wdl#L15) | family | Family struct describing samples, relationships, and unaligned BAM paths | [below](#family-struct) |
 | File | [ref_map_file](./ref_map.md) | TSV containing reference genome file paths; must match backend |  |
 | String? | phenotypes | Comma-delimited list of HPO terms. | [Human Phenotype Ontology (HPO) phenotypes](https://hpo.jax.org/app/) associated with the cohort.<br/><br/>If omitted, tertiary analysis will be skipped. |
-| File? | [tertiary_map_file](./tertiary_map.md) | TSV containing tertiary analysis file paths and thresholds; must match backend | `AF`/`AC`/`nhomalt` thresholds can be modified, but this will affect performance.<br/><br/>If omitted, tertiary analysis will be skipped. |
+| File? | [tertiary_map_file](./tertiary_map.md) | TSV containing tertiary analysis file paths and thresholds; must match backend | Population databases and the gene annotation; tertiary analysis annotates only and does not filter.<br/><br/>If omitted, tertiary analysis will be skipped. |
 | Int? | glnexus_mem_gb | Override GLnexus memory; optional |  |
 | Int? | pbsv_call_mem_gb | Override PBSV call memory; optional |  |
 | Boolean | gpu | Use GPU when possible<br/><br/>Default: `false` | [GPU support](./gpu.md#gpu-support) |
@@ -151,7 +149,7 @@ The `Sample` struct contains sample specific data and metadata. The struct has t
 | Type | Name | Description | Notes |
 | ---- | ---- | ----------- | ----- |
 | String | sample_id | Unique identifier for the sample | Alphanumeric characters, periods, dashes, and underscores are allowed. |
-| String? | sex | Sample sex<br/>`["MALE", "FEMALE", null]` | Used by HiFiCNV and TRGT for genotyping. Allosome karyotype will default to XX unless sex is specified as `"MALE"`.  Used for tertiary analysis X-linked inheritance filtering. |
+| String? | sex | Sample sex<br/>`["MALE", "FEMALE", null]` | Used by sawfish (expected copy number) and TRGT for genotyping. Allosome karyotype will default to XX unless sex is specified as `"MALE"`. |
 | Boolean | affected | Affected status | If set to `true`, sample is described as being affected by all HPO terms in `phenotypes`.<br/>If set to `false`, sample is described as not being affected by all HPO terms in `phenotypes`. |
 | Array\[File\] | hifi_reads | Array of paths to HiFi reads in unaligned BAM format. |  |
 | Array\[File\]? | fail_reads | Array of paths to failed HiFi reads in unaligned BAM format (optional) | If provided, these reads will be aligned to the bait-captured regions. |
@@ -310,15 +308,27 @@ The `Sample` struct contains sample specific data and metadata. The struct has t
 
 ### Tertiary Analysis
 
+Annotation only; no variants are removed ([tertiary.md](./tertiary.md)).
+
 | Type | Name | Description | Notes |
 | ---- | ---- | ----------- | ----- |
 | File? | pedigree | Pedigree file in PLINK PED [format](https://zzz.bwh.harvard.edu/plink/data.shtml#ped) |  |
-| File? | tertiary_small_variant_filtered_vcf | Filtered, annotated small variant VCF |  |
-| File? | tertiary_small_variant_filtered_vcf_index |  |  |
-| File? | tertiary_small_variant_filtered_tsv | Filtered, annotated small variant calls |  |
-| File? | tertiary_small_variant_compound_het_vcf | Filtered, annotated compound heterozygous small variant VCF |  |
-| File? | tertiary_small_variant_compound_het_vcf_index |  |  |
-| File? | tertiary_small_variant_compound_het_tsv | Filtered, annotated compound heterozygous small variant calls |  |
-| File? | tertiary_sv_filtered_vcf | Filtered, annotated structural variant VCF |  |
-| File? | tertiary_sv_filtered_vcf_index |  |  |
-| File? | tertiary_sv_filtered_tsv | Filtered, annotated structural variant TSV |  |
+| File? | annotated_small_variant_vcf | Small variant VCF with population frequencies (`gnomad_*`, `colors_*`) and consequences (`BCSQ`) | Multiallelic records split |
+| File? | annotated_small_variant_vcf_index |  |  |
+| File? | annotated_sv_vcf | SV VCF with population frequencies (`gnomad_sv_*`, `colors_sv_*`) and consequences (`BCSQ`) |  |
+| File? | annotated_sv_vcf_index |  |  |
+
+### Variant stages
+
+Record-removing steps run in this order, per sample: parent subtraction (variants also present in the parental line are removed), high-quality filter, then impact/frequency (small variants) or ACMG class (SVs) prioritization. Population annotation, VEP, SpliceAI and AnnotSV only add fields.
+
+| Type | Name | Description | Notes |
+| ---- | ---- | ----------- | ----- |
+| Array\[File\]? | parent_subtracted_small_variant_vcf, parent_subtracted_sv_vcf | Variants not present in the parental line | Index files have the `_index` suffix. `INFO/parent_status` gives the parent evidence (`ref`, `ref_partial`, `alt`, `gvcf_alt`, `gvcf_weak`, `no_data`, `near_parent_call`, `low_cov`, `pav_absent`, `no_call`); records are not removed on it |
+| Array\[File\]? | high_quality_small_variant_vcf, high_quality_sv_vcf | Parent-subtracted variants with FILTER=PASS, GQ >= 20, and VAF >= 0.12 when AD is present | PAV assembly SVs instead require COV_PROP > 0.1 for all haplotypes |
+| Array\[File\]? | small_variant_high_impact_rare_tsv | High-quality small variants with VEP IMPACT HIGH or MODERATE and MAX_AF, gnomad_af and colors_af each < 0.001 or absent |  |
+| Array\[File\]? | sv_acmg_class_4_5_tsv | High-quality SVs with AnnotSV ACMG class > 3 |  |
+| Array\[String\]? | stat_small_variant_annotated_count, stat_sv_annotated_count | Per-sample records after annotation and multiallelic split | Counts in this table are records where the sample has a non-reference, non-missing genotype |
+| Array\[String\]? | stat_small_variant_parent_subtracted_count, stat_sv_parent_subtracted_count | Per-sample records after parent subtraction |  |
+| Array\[String\]? | stat_small_variant_high_quality_count, stat_sv_high_quality_count | Per-sample records after the high-quality filter |  |
+| Array\[String\]? | stat_small_variant_high_impact_rare_count, stat_sv_acmg_class_4_5_count | Rows in the prioritized TSVs | TSV rows, header excluded |

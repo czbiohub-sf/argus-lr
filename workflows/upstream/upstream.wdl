@@ -2,7 +2,7 @@ version 1.0
 
 import "../wdl-common/wdl/structs.wdl"
 import "../wdl-common/wdl/workflows/pbmm2/pbmm2.wdl" as Pbmm2
-import "../wdl-common/wdl/tasks/sawfish.wdl" as Sawfish
+import "../edit-qc/sawfish.wdl" as Sawfish
 import "../wdl-common/wdl/workflows/deepvariant/deepvariant.wdl" as DeepVariant
 import "../wdl-common/wdl/tasks/samtools.wdl" as Samtools
 import "../wdl-common/wdl/tasks/mosdepth.wdl" as Mosdepth

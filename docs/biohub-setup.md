@@ -50,7 +50,7 @@ See [docs/backend-hpc.md](backend-hpc.md) for SLURM-specific configuration detai
 Container images (including the locally-built `knock-knock` image, which has no prebuilt
 container) are **not** built here — `launch.sh` Phase 1 prepulls/builds everything it needs
 into `--cache-dir` automatically the first time you launch a run. A cold cache can take
-**up to ~5 hours**; pass a shared `--cache-dir` so later runs reuse it instead of repeating
+**up to ~5 hours**; pass a shared `--cache-dir` (and `--tmp-dir`, see [Running the Pipeline](#using-launchsh-recommended)) so later runs reuse it instead of repeating
 this (see step 5 of [scripts/README.md](../scripts/README.md#prerequisites)).
 
 Before running setup, obtain dbNSFP (or decide to skip it for now):
@@ -166,8 +166,13 @@ conda activate argus-lr-wdl
 
 ### Using launch.sh (recommended)
 
+(Note: Always pass `--cache-dir` and `--tmp-dir`, pointing at a directory with enough free disk
+(container images and temporary files will be hundreds of GB, larger than $HOME).
+Reuse the same cache directory for every run.)
+
 ```bash
-./scripts/launch.sh my_inputs.json --work-dir my_analysis_name
+./scripts/launch.sh my_inputs.json --work-dir my_analysis_name \
+  --cache-dir miniwdl_cache/ --tmp-dir miniwdl_cache/tmp/
 ```
 
 This stages inputs, merges BAM files, strips tags, and creates a run script. Then:
@@ -179,7 +184,8 @@ bash my_analysis_name/run_workflow.sh
 Or run everything at once with `--run` flag:
 
 ```bash
-./scripts/launch.sh my_inputs.json --work-dir my_analysis_name --run
+./scripts/launch.sh my_inputs.json --work-dir my_analysis_name \
+  --cache-dir miniwdl_cache/ --tmp-dir miniwdl_cache/tmp/ --run
 ```
 
 The workflow runs for ~24 hours depending on sample count and relatedness (plus, on a cold
@@ -239,10 +245,11 @@ python generate_reports.py "${RESULTS}" -o "${REPORTDIR}" --verbose
 
 **Environment issues**: Verify conda environment installation and that miniwdl is available.
 
-**Container cache issues**: Use a shared cache directory to reuse containers across runs:
+**Container cache issues or out of disk**: Set `--cache-dir` and `--tmp-dir` to a directory with enough free space, shared across runs (see [Using launch.sh](#using-launchsh-recommended)):
 
 ```bash
-./scripts/launch.sh my_inputs.json --work-dir my_analysis --cache-dir /scratch/shared/containers
+./scripts/launch.sh my_inputs.json --work-dir my_analysis \
+  --cache-dir miniwdl_cache/ --tmp-dir miniwdl_cache/tmp/
 ```
 
 **BAM merging failures**: Check that samtools is installed and input BAM files are accessible.

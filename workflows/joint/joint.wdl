@@ -3,7 +3,7 @@ version 1.0
 import "../wdl-common/wdl/structs.wdl"
 #import "../wdl-common/wdl/tasks/glnexus.wdl" as Glnexus
 import "../edit-qc/glnexus.wdl" as Glnexus_aux
-import "../wdl-common/wdl/tasks/sawfish.wdl" as Sawfish
+import "../edit-qc/sawfish.wdl" as Sawfish
 import "../wdl-common/wdl/tasks/bcftools.wdl" as Bcftools
 
 workflow joint {
